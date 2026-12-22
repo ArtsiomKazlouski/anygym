@@ -3,6 +3,7 @@ import { db } from '@/db'
 import { equipmentModels, exercises, gymEquipment, setLogs } from '@/db/schema'
 import {
   type Prescription,
+  type Raise,
   type SetPlan,
   type WeightGrid,
   nextSet,
@@ -32,6 +33,8 @@ export type ItemPlan = {
   current: SetPlan | null
   /** Остаток плана после текущего подхода — чтобы показать, что впереди. */
   upcoming: SetPlan[]
+  /** Предложение прибавить на текущем подходе. Решает человек. */
+  raise: Raise | null
   /** Модель железки — ссылка на памятку с настройками. */
   modelId: string
   /** Адрес фото железки — свериться, та ли это машина. */
@@ -80,7 +83,7 @@ export async function buildItemPlan(args: {
 
   const [last, days, pain, setup] = await Promise.all([
     lastSessionSets(args.userId, args.exerciseId, args.equipmentModelId, args.sessionId),
-    daysSinceMuscle(args.userId, exercise.ex.muscleGroup),
+    daysSinceMuscle(args.userId, exercise.ex.muscleGroup, args.logged[0]?.loggedAt),
     painRecent(args.userId, args.exerciseId),
     setupFor(args.userId, exercise.model.id, instance?.id),
   ])
@@ -118,6 +121,7 @@ export async function buildItemPlan(args: {
     repMax: args.repMax,
     setup: setup?.settings ?? null,
     setupNote: setup?.note ?? null,
+    raise: null,
   }
 
   // Веса нет ни в истории, ни со слов. Первый подход называешь ты, дальше
@@ -163,6 +167,7 @@ export async function buildItemPlan(args: {
       planned: [],
       current: next,
       upcoming: Array.from({ length: left - 1 }, () => next),
+      raise: args.logged.some((l) => l.painZone) ? null : (nx?.raise ?? null),
       notes,
     }
   }

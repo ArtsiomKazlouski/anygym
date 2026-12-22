@@ -92,7 +92,7 @@ describe('противовес: вес отрицательный, и меньш
     assert.ok(opts.every((w) => w < 0))
   })
 
-  it('закрытый диапазон снимает помощь, а не добавляет', () => {
+  it('закрытый диапазон предлагает снять помощь, а не добавить', () => {
     const p = prescribe({
       grid: gravitron,
       repMin: 10,
@@ -102,7 +102,8 @@ describe('противовес: вес отрицательный, и меньш
       daysSinceMuscle: 7,
       painRecent: false,
     })
-    assert.equal(p.top?.weight, -15, 'было −20, стало −15: подтягиваешься с меньшей помощью')
+    assert.equal(p.top?.weight, -20)
+    assert.equal(p.raise?.weight.weight, -15, 'с −20 на −15: подтягиваешься с меньшей помощью')
   })
 
   it('недобор повторов помощь возвращает', () => {
@@ -146,7 +147,7 @@ describe('противовес: вес отрицательный, и меньш
 })
 
 describe('межсессионная прогрессия', () => {
-  it('растит, когда закрыт верх диапазона без надрыва', () => {
+  it('даёт повод, когда закрыт верх диапазона без надрыва', () => {
     assert.equal(
       interSessionDelta(
         sets([50, 12, 'easy'], [50, 12, 'on_target'], [50, 12, 'on_target']),
@@ -157,7 +158,7 @@ describe('межсессионная прогрессия', () => {
     )
   })
 
-  it('не растит, пока первый подход не закрыл диапазон', () => {
+  it('не даёт повода, пока первый подход не закрыл диапазон', () => {
     assert.equal(interSessionDelta(sets([50, 11, 'on_target'], [50, 12, 'limit']), 8, 12), 0)
   })
 
@@ -168,7 +169,7 @@ describe('межсессионная прогрессия', () => {
     assert.equal(
       interSessionDelta(sets([50, 12, 'on_target'], [50, 10, 'limit'], [50, 8, 'limit']), 8, 12),
       1,
-      'первый закрыл диапазон — вес растёт, просадка дальше нормальна',
+      'первый закрыл диапазон — повод есть, просадка дальше нормальна',
     )
   })
 
@@ -208,10 +209,11 @@ describe('межсессионная прогрессия', () => {
       daysSinceMuscle: 7,
       painRecent: false,
     })
-    assert.equal(p.top?.weight, 95, 'а не 100')
+    assert.equal(p.top?.weight, 95)
+    assert.equal(p.raise, null, 'и сотню не предлагаем')
   })
 
-  it('рост внутри тренировки не отменяет прибавку, если он закрепился', () => {
+  it('рост внутри тренировки не отменяет повода, если он закрепился', () => {
     // Разведка: вес лез вверх по фидбеку «легко» и на верхней ступени
     // диапазон всё-таки закрылся. Значит прибавка заслужена — но считается
     // она от того веса, на котором закрылась.
@@ -243,7 +245,7 @@ describe('откат за паузу', () => {
 })
 
 describe('примеры из DESIGN.md, раздел 6', () => {
-  it('1. знакомая железка, штатный рост', () => {
+  it('1. знакомая железка: вес прежний, прибавка — предложением', () => {
     const p = prescribe({
       grid: stack(5),
       repMin: 8,
@@ -253,7 +255,10 @@ describe('примеры из DESIGN.md, раздел 6', () => {
       painRecent: false,
     })
     assert.equal(p.source, 'history')
-    assert.equal(p.top?.weight, 55)
+    assert.equal(p.top?.weight, 50)
+    assert.ok(p.sets.every((s) => s.weight.weight === 50))
+    assert.equal(p.raise?.weight.weight, 55)
+    assert.ok(p.raise?.reason)
   })
 
   it('2. незнакомое упражнение — вес спрашиваем, а не угадываем', () => {
@@ -272,7 +277,7 @@ describe('примеры из DESIGN.md, раздел 6', () => {
     assert.equal(p.top, null)
   })
 
-  it('3. пауза 30 дней: −10%, и возврат к прежнему весу на фидбеке «легко»', () => {
+  it('3. пауза 30 дней: −10%, а на «легко» предлагаем вернуться к прежнему', () => {
     const grid = stack(10, 10)
     const p = prescribe({
       grid,
@@ -285,6 +290,7 @@ describe('примеры из DESIGN.md, раздел 6', () => {
     assert.equal(p.source, 'deload')
     assert.equal(p.top?.weight, 110)
     assert.equal(p.preDeloadKg, 120)
+    assert.equal(p.raise, null)
 
     const after = nextSet({
       currentKg: p.top!.weightKg,
@@ -293,7 +299,22 @@ describe('примеры из DESIGN.md, раздел 6', () => {
       preDeloadKg: p.preDeloadKg,
     })
     assert.equal(after.action, 'continue')
-    assert.equal(after.weight.weight, 120, 'возврат к 120, а не 110 + ступень')
+    assert.equal(after.weight.weight, 110, 'сам вес не растёт')
+    assert.equal(after.raise?.weight.weight, 120)
+  })
+
+  it('после перерыва прибавку за прошлый раз не предлагаем', () => {
+    const p = prescribe({
+      grid: stack(10, 10),
+      repMin: 8,
+      repMax: 12,
+      lastSessionSets: sets([120, 12, 'on_target']),
+      daysSinceMuscle: 30,
+      painRecent: false,
+    })
+    assert.equal(p.top?.weight, 110)
+    assert.equal(p.preDeloadKg, 120, 'возврат — к тому, что поднимал, а не выше')
+    assert.equal(p.raise, null)
   })
 
   it('4. боль: снижение и заморозка роста', () => {
@@ -301,24 +322,35 @@ describe('примеры из DESIGN.md, раздел 6', () => {
       grid: stack(5),
       repMin: 8,
       repMax: 12,
-      lastSessionSets: sets([40, 10, 'on_target'], [40, 10, 'on_target']),
+      lastSessionSets: sets([40, 12, 'on_target'], [40, 12, 'on_target']),
       daysSinceMuscle: 7,
       painRecent: true,
     })
     assert.equal(p.source, 'pain_backoff')
     assert.equal(p.top?.weight, 35)
+    assert.equal(p.raise, null, 'цель закрыта, но после боли не предлагаем')
   })
 })
 
 describe('авторегуляция внутри упражнения', () => {
   const grid = stack(5)
 
-  it('«легко» добавляет ступень', () => {
-    assert.equal(nextSet({ currentKg: 50, feedback: 'easy', grid }).weight.weight, 55)
+  it('«легко» держит вес и предлагает ступень', () => {
+    const r = nextSet({ currentKg: 50, feedback: 'easy', grid })
+    assert.equal(r.weight.weight, 50)
+    assert.equal(r.raise?.weight.weight, 55)
+  })
+
+  it('на самом тяжёлом весе предлагать нечего', () => {
+    const r = nextSet({ currentKg: 200, feedback: 'easy', grid })
+    assert.equal(r.weight.weight, 200)
+    assert.equal(r.raise, null)
   })
 
   it('«в точку» держит вес', () => {
-    assert.equal(nextSet({ currentKg: 50, feedback: 'on_target', grid }).weight.weight, 50)
+    const r = nextSet({ currentKg: 50, feedback: 'on_target', grid })
+    assert.equal(r.weight.weight, 50)
+    assert.equal(r.raise, null)
   })
 
   it('«на пределе» держит вес и предупреждает', () => {
@@ -699,25 +731,22 @@ describe('рампа', () => {
 describe('повторы перевешивают кнопку', () => {
   const grid = stack(5)
 
-  it('«в точку» с закрытым верхом диапазона растит вес', () => {
+  it('«в точку» выше цели держит вес и предлагает прибавить', () => {
     // Реальный случай: 50 × 15 при цели 10-12, нажато «в точку».
     // Пятнадцать повторов при цели двенадцать — это лёгкий вес, а не «в точку».
     const r = nextSet({ currentKg: 50, feedback: 'on_target', grid, reps: 15, repMax: 12 })
-    assert.equal(r.weight.weight, 55)
-    assert.ok(r.note)
+    assert.equal(r.weight.weight, 50)
+    assert.equal(r.raise?.weight.weight, 55)
+    assert.equal(r.raise?.reason, 'Вышло 15 при цели 12')
   })
 
   it('«в точку» ровно на верхе диапазона держит вес', () => {
     // Рабочие подходы делаются одним весом, чтобы их можно было сравнить
-    // между собой. Прибавку за закрытую цель выдаст межсессионная прогрессия,
-    // и выдаст один раз, а не дважды за ту же работу.
+    // между собой. О прибавке за закрытую цель спросит межсессионная прогрессия,
+    // и спросит один раз, а не дважды за ту же работу.
     const r = nextSet({ currentKg: 50, feedback: 'on_target', grid, reps: 12, repMax: 12 })
     assert.equal(r.weight.weight, 50)
-  })
-
-  it('«в точку» выше цели растит вес не дожидаясь следующей тренировки', () => {
-    const r = nextSet({ currentKg: 50, feedback: 'on_target', grid, reps: 15, repMax: 12 })
-    assert.equal(r.weight.weight, 55, 'пятнадцать при цели двенадцать — лёгкий вес')
+    assert.equal(r.raise, null)
   })
 
   it('«в точку» внутри диапазона держит вес', () => {
@@ -729,6 +758,7 @@ describe('повторы перевешивают кнопку', () => {
     // Запаса не было — значит вес по делу, просто диапазон подобран широко.
     const r = nextSet({ currentKg: 50, feedback: 'limit', grid, reps: 15, repMax: 12 })
     assert.equal(r.weight.weight, 50)
+    assert.equal(r.raise, null)
   })
 
   it('без данных о повторах ведёт себя как раньше', () => {
@@ -763,7 +793,7 @@ describe('провал выводится из повторов, а не из к
       repMin: 10,
       repMax: 12,
     })
-    assert.equal(r.weight.weight, 55)
+    assert.equal(r.weight.weight, 50)
   })
 
   it('недобор с ответом «в точку» тоже снимает ступень', () => {
@@ -846,7 +876,7 @@ describe('грубый шаг для подводящих', () => {
   })
 
   it('прогрессия по-прежнему идёт мелким шагом', () => {
-    // Закрыл верх диапазона -> +2.5, а не +5.
+    // Закрыл верх диапазона -> предлагаем +2.5, а не +5.
     const p = prescribe({
       sets: 1,
       grid: bar,
@@ -857,7 +887,7 @@ describe('грубый шаг для подводящих', () => {
       daysSinceMuscle: 7,
       painRecent: false,
     })
-    assert.equal(p.top?.weight, 102.5)
+    assert.equal(p.raise?.weight.weight, 102.5)
   })
 
   it('без rampStep подводка округляется обычным, мелким шагом', () => {
@@ -941,7 +971,7 @@ describe('список достижимых весов', () => {
 })
 
 describe('между тренировками решают повторы, а не кнопка', () => {
-  it('закрыл диапазон во всех подходах — вес растёт, даже если было тяжело', () => {
+  it('закрыл диапазон во всех подходах — повод есть, даже если было тяжело', () => {
     // Реальный случай: 15, 15, 15 при цели 15, последний «на пределе».
     // Верхняя граница диапазона почти всегда ощущается предельной —
     // иначе прогресс невозможен в принципе.

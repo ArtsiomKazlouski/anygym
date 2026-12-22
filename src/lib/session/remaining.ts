@@ -1,6 +1,7 @@
 import type { setLogs } from '@/db/schema'
 import {
   type Prescription,
+  type Raise,
   type SetPlan,
   type WeightGrid,
   capRamp,
@@ -18,6 +19,8 @@ export type RemainingPlan = {
   /** Подход, который нужно сделать прямо сейчас. null = делать нечего. */
   current: SetPlan | null
   upcoming: SetPlan[]
+  /** Предложение прибавить на текущем подходе. Без согласия вес остаётся в плане. */
+  raise: Raise | null
   notes: string[]
 }
 
@@ -36,7 +39,9 @@ function leadLeft(steps: SetPlan[], done: DoneSet[]): SetPlan[] {
  * Что осталось сделать в упражнении после записанных сегодня подходов.
  *
  * Остаток считается от рабочего веса и меняется только вместе с ним. Меняют
- * его рабочий подход и ответ «Тяжелее, чем ждал» на подводящем. Вес, взятый
+ * его рабочий подход и ответ «Тяжелее, чем ждал» на подводящем. Вверх сам он
+ * не идёт: о прибавке только спрашиваем, согласие — это подход, записанный
+ * с новым весом, и хранить его отдельно не нужно. Вес, взятый
  * на подводке, сам по себе не меняет ничего: его часто выбирает зал, а не
  * самочувствие, — нужную гантель просто заняли.
  *
@@ -44,7 +49,7 @@ function leadLeft(steps: SetPlan[], done: DoneSet[]): SetPlan[] {
  * и тогда номера в плане и в записях расходятся.
  */
 export function remainingPlan(args: {
-  prescription: Pick<Prescription, 'sets' | 'preDeloadKg'>
+  prescription: Pick<Prescription, 'sets' | 'preDeloadKg' | 'raise'>
   logged: DoneSet[]
   grid: WeightGrid
   repMin: number
@@ -68,6 +73,7 @@ export function remainingPlan(args: {
     reps: [repMin, repMax],
   }))
   const previous = logged.at(-1)
+  let raise: Raise | null = null
 
   if (previous?.kind === 'ramp') {
     // Первая из прежнего остатка — та, что сейчас сделана; остальные пропавшие
@@ -104,6 +110,7 @@ export function remainingPlan(args: {
       repMax,
     })
     if (nx.note) notes.push(nx.note)
+    raise = nx.raise
 
     // Рабочий вес сменился — значит сменился у всех оставшихся подходов.
     // После боли предлагаем только один облегчённый: продолжать лучше не надо.
@@ -111,10 +118,20 @@ export function remainingPlan(args: {
     remaining = rest.map((s) => ({ ...s, weight: nx.weight }))
   }
 
+  // Повод с прошлой тренировки — один раз, на первом рабочем подходе: после
+  // подводки уже понятно, как идёт сегодня. Далась тяжело — не предлагаем.
+  if (workingDone === 0 && remaining[0]?.role === 'working') {
+    const heavy = leadDone.some((s) => s.feedback === 'limit')
+    raise = heavy ? null : prescription.raise
+  }
+  // Сегодня здесь болело — прибавлять не предлагаем, как бы легко ни пошло дальше.
+  if (logged.some((s) => s.painZone)) raise = null
+
   return {
     planned: [...done, ...remaining],
     current: remaining[0] ?? null,
     upcoming: remaining.slice(1),
+    raise,
     notes,
   }
 }

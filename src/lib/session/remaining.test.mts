@@ -14,15 +14,21 @@ const dumbbells: WeightGrid = {
 const REP_MIN = 10
 const REP_MAX = 12
 
-/** Рабочий вес 30: одиннадцать повторов при цели 12 — вес держим. */
-const planOf = (leadKg: number[], over: { sets?: number; extraSets?: number } = {}) =>
+/**
+ * Рабочий вес 30: одиннадцать повторов при цели 12 — вес держим.
+ * reps: 12 — цель закрыта, есть повод предложить прибавку.
+ */
+const planOf = (
+  leadKg: number[],
+  { reps = 11, ...over }: { reps?: number; extraSets?: number; daysSinceMuscle?: number } = {},
+) =>
   prescribe({
     grid: dumbbells,
     repMin: REP_MIN,
     repMax: REP_MAX,
     sets: 3,
     leadKg,
-    lastSessionSets: [{ weightKg: 30, reps: 11, feedback: 'on_target' }],
+    lastSessionSets: [{ weightKg: 30, reps, feedback: 'on_target' }],
     daysSinceMuscle: 5,
     painRecent: false,
     ...over,
@@ -51,7 +57,11 @@ const after = (prescription: ReturnType<typeof planOf>, ...logged: Done[]) => {
     repMax: REP_MAX,
   })
   const ahead = r.current ? [r.current, ...r.upcoming] : []
-  return { ...r, ahead: ahead.map((s) => s.weight.weight), roles: ahead.map((s) => s.role) }
+  return {
+    ...r,
+    offer: r.raise?.weight.weight ?? null,
+    ahead: ahead.map((s) => s.weight.weight),
+  }
 }
 
 describe('вес на подводке не меняет рабочий вес', () => {
@@ -79,8 +89,8 @@ describe('вес на подводке не меняет рабочий вес',
 describe('смена рабочего веса меняет все оставшиеся подходы', () => {
   const plan = planOf([])
 
-  it('подход дался легко', () => {
-    assert.deepEqual(after(plan, work(30, { feedback: 'easy' })).ahead, [32, 32])
+  it('подход дался легко — вес сам не растёт', () => {
+    assert.deepEqual(after(plan, work(30, { feedback: 'easy' })).ahead, [30, 30])
   })
 
   it('повторов не хватило', () => {
@@ -164,6 +174,80 @@ describe('число рабочих подходов не зависит от п
     const r = after(planOf([14, 22]), ramp(14), ramp(26), work(30), work(30), work(30))
     assert.equal(r.current, null)
     assert.equal(r.planned.length, 5)
+  })
+})
+
+describe('прибавку приложение только предлагает', () => {
+  const earned = planOf([14, 22], { reps: 12 })
+
+  it('цель закрыта в прошлый раз: вес прежний, вопрос — на первом рабочем', () => {
+    assert.deepEqual(after(earned).ahead, [14, 22, 30, 30, 30])
+    assert.equal(after(earned).offer, null, 'на подводке не спрашиваем')
+    assert.equal(after(earned, ramp(14)).offer, null)
+
+    const r = after(earned, ramp(14), ramp(22))
+    assert.deepEqual(r.ahead, [30, 30, 30])
+    assert.equal(r.offer, 32)
+    assert.equal(r.raise?.reason, 'В прошлый раз цель закрыта')
+  })
+
+  it('без подводки спрашиваем сразу', () => {
+    assert.equal(after(planOf([], { reps: 12 })).offer, 32)
+  })
+
+  it('отказался — на следующих подходах не повторяем', () => {
+    const r = after(earned, ramp(14), ramp(22), work(30))
+    assert.deepEqual(r.ahead, [30, 30])
+    assert.equal(r.offer, null)
+  })
+
+  it('согласился — новый вес у всех оставшихся', () => {
+    const r = after(earned, ramp(14), ramp(22), work(32))
+    assert.deepEqual(r.ahead, [32, 32])
+    assert.equal(r.offer, null)
+  })
+
+  it('подход дался легко', () => {
+    const r = after(planOf([]), work(30, { feedback: 'easy' }))
+    assert.equal(r.offer, 32)
+    assert.equal(r.raise?.reason, 'Было легко')
+  })
+
+  it('повторов вышло больше цели', () => {
+    const r = after(planOf([]), work(30, { reps: 15 }))
+    assert.deepEqual(r.ahead, [30, 30])
+    assert.equal(r.offer, 32)
+  })
+
+  it('подводка далась тяжело — не предлагаем', () => {
+    assert.equal(after(earned, ramp(14), ramp(22, 'limit')).offer, null)
+    const uncut = after(earned, ramp(14), ramp(32, 'limit'))
+    assert.deepEqual(uncut.ahead, [30, 30, 30])
+    assert.equal(uncut.offer, null, 'и когда срезать было нечего — тоже')
+  })
+
+  it('после перерыва сначала молчим, на «легко» предлагаем прежний вес', () => {
+    // 30 после месяца перерыва — это 27, ближайшая ступень 26 или 28.
+    const plan = planOf([], { reps: 12, daysSinceMuscle: 30 })
+    const start = after(plan)
+    assert.ok(start.ahead[0] < 30)
+    assert.equal(start.offer, null)
+
+    const r = after(plan, work(start.ahead[0], { feedback: 'easy' }))
+    assert.equal(r.ahead[0], start.ahead[0], 'сам вес не возвращается')
+    assert.equal(r.offer, 30)
+  })
+
+  it('после боли в этом упражнении не предлагаем', () => {
+    const r = after(planOf([]), work(30, { painZone: 'плечо' }), work(26, { feedback: 'easy' }))
+    assert.deepEqual(r.ahead, [26])
+    assert.equal(r.offer, null)
+  })
+
+  it('все подходы сделаны — предлагать не к чему', () => {
+    const r = after(planOf([]), work(30), work(30), work(30, { feedback: 'easy' }))
+    assert.equal(r.current, null)
+    assert.equal(r.offer, null)
   })
 })
 

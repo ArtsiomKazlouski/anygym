@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, sql } from 'drizzle-orm'
+import { and, desc, eq, isNull, lt, sql } from 'drizzle-orm'
 import { db } from '@/db'
 import {
   equipmentModels,
@@ -206,14 +206,23 @@ export async function lastSessionSets(
 }
 
 /**
- * Дней с последней работы на мышечную группу — включая текущую сессию.
+ * Дней с последней работы на мышечную группу — включая текущую сессию,
+ * но до начала этого упражнения.
  *
  * Именно группа, а не упражнение: если грудь жали три дня назад, она не
  * детренирована, и неважно, что конкретно эту разводку не делали месяц.
  * Второе упражнение на ту же группу в один день даёт 0 и отката не получает.
  * null = группа не тренировалась никогда.
+ *
+ * startedAt — первый записанный подход упражнения, если он уже есть. Без него
+ * упражнение отменяло бы собственный откат: записал рабочий — и перерыва
+ * как не бывало, предлагать возврат к прежнему весу уже не от чего.
  */
-export async function daysSinceMuscle(userId: string, muscleGroup: MuscleCode) {
+export async function daysSinceMuscle(
+  userId: string,
+  muscleGroup: MuscleCode,
+  startedAt?: Date,
+) {
   const [row] = await db
     .select({ at: sql<string | null>`max(${setLogs.loggedAt})` })
     .from(setLogs)
@@ -225,11 +234,13 @@ export async function daysSinceMuscle(userId: string, muscleGroup: MuscleCode) {
         eq(workoutSessions.userId, userId),
         eq(exercises.muscleGroup, muscleGroup),
         eq(setLogs.kind, 'working'),
+        startedAt ? lt(setLogs.loggedAt, startedAt) : undefined,
       ),
     )
 
   if (!row?.at) return null
-  return Math.floor((Date.now() - new Date(row.at).getTime()) / MS_PER_DAY)
+  const until = startedAt?.getTime() ?? Date.now()
+  return Math.floor((until - new Date(row.at).getTime()) / MS_PER_DAY)
 }
 
 /** Была ли боль на этом упражнении в двух последних сессиях. */

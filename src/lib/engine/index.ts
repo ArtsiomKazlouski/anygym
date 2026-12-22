@@ -25,6 +25,7 @@ export type {
   PrescribeContext,
   Prescription,
   PrescriptionSource,
+  Raise,
   SetFeedback,
   SetPlan,
   SetRole,

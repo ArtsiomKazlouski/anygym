@@ -4,6 +4,7 @@ import { gridOptions } from '@/lib/engine'
 import { unitsLabel } from '@/lib/units'
 import type { ItemPlan } from '@/lib/session/plan'
 import { SubmitButton } from '@/components/submit-button'
+import { WeightField } from '@/components/weight-field'
 import { buttonStyles } from '@/components/ui/button'
 import { MinorDisclosure } from '@/components/ui/disclosure'
 import { Field, Input, Select, formStyles } from '@/components/ui/field'
@@ -70,7 +71,7 @@ const FEEDBACK_LABEL = {
   failed: 'не добил',
 } as const
 
-/** Рабочий подход: вопрос «сколько осталось в запасе» — от него растёт вес. */
+/** Рабочий подход: «сколько осталось в запасе». По ответу предложим прибавить или нет. */
 const FEEDBACK_WORKING = [
   { value: 'easy', label: 'Легко', hint: 'мог ещё 3+' },
   { value: 'on_target', label: 'В точку', hint: 'ещё 1–2' },
@@ -318,10 +319,12 @@ export function CurrentItem({
           только при первом появлении элемента в DOM: после серверного действия
           React видит тот же select на том же месте и оставляет старое значение.
           Лента плана при этом перерисовывается — и поле расходится с подсказкой
-          ровно на один подход. Ключ заставляет пересоздать поля.
+          ровно на один подход. Ключ заставляет пересоздать поля. Предложение
+          прибавить тоже в ключе: сделанный выбор не должен переехать на следующий
+          подход.
         */
         <SetForm
-          key={`${logged.length}-${plan.current?.weight.weight ?? 'manual'}`}
+          key={`${logged.length}-${plan.current?.weight.weight ?? 'manual'}-${plan.raise?.weight.weight ?? ''}`}
           itemId={item.id}
           plan={plan}
           lastReps={logged[logged.length - 1]?.reps ?? null}
@@ -483,7 +486,7 @@ function SetForm({
   // В цели показываем одно число — верх диапазона. Нижняя граница выводится
   // приложением и всплывает только в пояснении, когда вес снижается.
   const repTarget = `${repHi}`
-  const units = current?.weight.units ?? plan.grid.units
+  const weightLabel = `Вес, ${unitsLabel(current?.weight.units ?? plan.grid.units)}`
 
   // Вес выбирается барабаном из того, что на этой железке физически есть:
   // список строится из той же сетки, что и подсказки движка, поэтому
@@ -508,18 +511,16 @@ function SetForm({
       )}
 
       <div className="grid grid-cols-[3fr_2fr] gap-3">
-        <Field label={`Вес, ${unitsLabel(units)}`}>
-          {weights.length > 0 ? (
-            <Select figure name="weight" required defaultValue={current?.weight.weight ?? ''}>
-              {current == null && <option value="">—</option>}
-              {weights.map((w) => (
-                <option key={w} value={w}>
-                  {w}
-                </option>
-              ))}
-            </Select>
-          ) : (
-            // Сетка железки неизвестна — остаётся ввод руками.
+        {weights.length > 0 ? (
+          <WeightField
+            label={weightLabel}
+            options={weights}
+            current={current?.weight.weight ?? null}
+            raise={plan.raise}
+          />
+        ) : (
+          // Сетка железки неизвестна — остаётся ввод руками.
+          <Field label={weightLabel}>
             <Input
               figure
               name="weight"
@@ -530,8 +531,8 @@ function SetForm({
               placeholder="—"
               defaultValue={current?.weight.weight ?? ''}
             />
-          )}
-        </Field>
+          </Field>
+        )}
         <Field label={`Повторы, цель ${repTarget}`}>
           {/* Сколько вышло в прошлом подходе — вероятнее, чем верх диапазона. */}
           <Select figure name="reps" required defaultValue={lastReps ?? repHi}>

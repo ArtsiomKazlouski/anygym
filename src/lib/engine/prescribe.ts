@@ -81,6 +81,16 @@ export type SetPlan = {
   reps: readonly [number, number]
 }
 
+/**
+ * Предложение прибавить. Вес приложение само не поднимает: рост нагрузки —
+ * решение человека, а на поддержании или дефиците калорий он не нужен вовсе.
+ */
+export type Raise = {
+  weight: SnappedWeight
+  /** Почему есть повод — показывается рядом с выбором. */
+  reason: string
+}
+
 export type Prescription = {
   /** Рабочий вес — на нём висит прогрессия. null = истории нет. */
   top: SnappedWeight | null
@@ -88,10 +98,12 @@ export type Prescription = {
   sets: SetPlan[]
   source: PrescriptionSource
   /**
-   * Вес до отката за паузу. Если первый подход получит 'easy',
-   * следующий возвращается сюда, а не растёт на ступень от откаченного.
+   * Вес до отката за паузу. Если первый подход получит 'easy', предложим
+   * вернуться сюда, а не прибавить ступень к откаченному.
    */
   preDeloadKg: number | null
+  /** Повод прибавить с прошлой тренировки. null = повода нет или он не к месту. */
+  raise: Raise | null
   /** Человекочитаемые пояснения — их показывает UI, чтобы подсказка не выглядела магией. */
   notes: string[]
 }
@@ -138,7 +150,8 @@ export function isFailed(set: LoggedSet, repMin: number): boolean {
 }
 
 /**
- * Межсессионная прогрессия (раздел 5.4): -1 вниз, 0 держим, +1 вверх.
+ * Межсессионная прогрессия (раздел 5.4): -1 вниз, 0 держим, +1 есть повод
+ * прибавить. Решает о прибавке человек, см. Raise.
  *
  * Решает ПЕРВЫЙ подход, сделанный НА ОПОРНОМ ВЕСЕ.
  *
@@ -233,9 +246,15 @@ function buildSets(ctx: PrescribeContext, top: SnappedWeight): SetPlan[] {
   return plan
 }
 
+/** Предложение, если ступень и правда тяжелее: у верха сетки прибавлять нечего. */
+function raiseFrom(current: SnappedWeight, to: SnappedWeight, reason: string): Raise | null {
+  return to.weightKg > current.weightKg + 1e-9 ? { weight: to, reason } : null
+}
+
 export function prescribe(ctx: PrescribeContext): Prescription {
   const { grid, repMax } = ctx
   const notes: string[] = []
+  let earned = false
 
   const { factor: pauseFactor, reset } = deloadFactor(ctx.daysSinceMuscle)
   const historyBase = reset ? null : baseFromLastSession(ctx.lastSessionSets)
@@ -247,8 +266,9 @@ export function prescribe(ctx: PrescribeContext): Prescription {
     source = 'history'
     const delta = interSessionDelta(ctx.lastSessionSets, ctx.repMin, repMax)
     if (delta === 1) {
-      topKg = stepKg(historyBase, grid, 1).weightKg
-      notes.push('Верх диапазона закрыт — прибавка на ступень')
+      topKg = historyBase
+      earned = true
+      notes.push('Вес держим')
     } else if (delta === -1) {
       topKg = stepKg(historyBase, grid, -1).weightKg
       notes.push('Повторы не добраны — минус ступень')
@@ -268,6 +288,7 @@ export function prescribe(ctx: PrescribeContext): Prescription {
       sets: [],
       source: 'manual',
       preDeloadKg: null,
+      raise: null,
       notes: [
         reset
           ? `Перерыв больше ${RESET_AFTER_DAYS} дней — начинаем заново, поставь вес сам`
@@ -294,13 +315,12 @@ export function prescribe(ctx: PrescribeContext): Prescription {
     notes.push('В прошлый раз на этом упражнении была боль — рост заморожен, вес снижен')
   }
 
-  // Рост идёт вверх по сетке, откаты — к ближайшей ступени.
+  // Откаты — к ближайшей ступени сетки.
   //
   // Именно к ближайшей, а не строго вниз: на грубой сетке (шаг 20 кг при рабочих 100)
   // округление вниз превратило бы откат в −20% вместо запрошенных −5%. Побочный
   // эффект осознанный: если снижение меньше половины шага, сетка его не выражает
-  // и вес остаётся прежним. Это безопасно — один подход с фидбеком «легко»
-  // вернул бы его туда же.
+  // и вес остаётся прежним.
   //
   // Ограничение сверху — страховка на случай, когда прежний вес не лежит на текущей
   // сетке (история пришла с экземпляра с другим шагом или в других единицах).
@@ -314,18 +334,24 @@ export function prescribe(ctx: PrescribeContext): Prescription {
     sets: buildSets(ctx, top),
     source,
     preDeloadKg,
+    // После отката прибавлять не время: сначала посмотрим, как пойдёт сниженный.
+    raise:
+      earned && source === 'history'
+        ? raiseFrom(top, stepKg(top.weightKg, grid, 1), 'В прошлый раз цель закрыта')
+        : null,
     notes,
   }
 }
 
 export type NextSet =
-  | { action: 'continue'; weight: SnappedWeight; note?: string }
-  | { action: 'stop_or_reduce'; weight: SnappedWeight; note: string }
+  | { action: 'continue'; weight: SnappedWeight; raise: Raise | null; note?: string }
+  | { action: 'stop_or_reduce'; weight: SnappedWeight; raise: null; note: string }
 
 /**
  * Авторегуляция внутри упражнения при прямой схеме (раздел 5.5).
- * preDeloadKg — вес до отката за паузу: на фидбеке 'легко' возвращаемся
- * к нему, а не прибавляем ступень к заниженному.
+ * Вниз вес идёт сам, вверх — только предложение (raise).
+ * preDeloadKg — вес до отката за паузу: на фидбеке 'легко' предлагаем вернуться
+ * к нему, а не прибавить ступень к заниженному.
  */
 export function nextSet(args: {
   currentKg: number
@@ -344,6 +370,7 @@ export function nextSet(args: {
     return {
       action: 'stop_or_reduce',
       weight: stepKg(stepKg(currentKg, grid, -1).weightKg, grid, -1),
+      raise: null,
       note: 'Была боль — упражнение лучше завершить; если продолжаешь, то отсюда',
     }
   }
@@ -353,47 +380,56 @@ export function nextSet(args: {
     return {
       action: 'continue',
       weight: stepKg(currentKg, grid, -1),
+      raise: null,
       note: `Повторов вышло ${reps} при цели от ${repMin} — минус ступень`,
     }
   }
 
+  const hold = snapKg(currentKg, grid, 'nearest')
+
   switch (feedback) {
     case 'easy': {
       if (preDeloadKg != null && preDeloadKg > currentKg) {
+        const before = snapKg(preDeloadKg, grid, 'nearest')
         return {
           action: 'continue',
-          weight: snapKg(preDeloadKg, grid, 'nearest'),
-          note: 'Разведка прошла легко — возвращаемся к прежнему рабочему весу',
+          weight: hold,
+          raise: raiseFrom(hold, before, `Было легко, а до снижения стояло ${before.weight}`),
         }
       }
-      return { action: 'continue', weight: stepKg(currentKg, grid, 1) }
+      return {
+        action: 'continue',
+        weight: hold,
+        raise: raiseFrom(hold, stepKg(currentKg, grid, 1), 'Было легко'),
+      }
     }
     case 'on_target': {
-      // Вес растёт посреди упражнения только если повторов вышло БОЛЬШЕ цели:
-      // пятнадцать при цели двенадцать — это лёгкий вес, ждать следующей
+      // Повод прибавить посреди упражнения — только если повторов вышло БОЛЬШЕ
+      // цели: пятнадцать при цели двенадцать — это лёгкий вес, ждать следующей
       // тренировки незачем.
       //
       // Ровно по цели — не повод: рабочие подходы делаются одним весом, чтобы
-      // их можно было сравнить между собой и с прошлой неделей. Прибавку за
-      // закрытую цель выдаст межсессионная прогрессия, и выдаст один раз,
+      // их можно было сравнить между собой и с прошлой неделей. О прибавке
+      // за закрытую цель спросит межсессионная прогрессия, и спросит один раз,
       // а не дважды за ту же работу.
-      if (reps != null && repMax != null && reps > repMax) {
-        return {
-          action: 'continue',
-          weight: stepKg(currentKg, grid, 1),
-          note: `Повторов вышло ${reps} при цели ${repMax} — вес растёт уже сейчас`,
-        }
+      return {
+        action: 'continue',
+        weight: hold,
+        raise:
+          reps != null && repMax != null && reps > repMax
+            ? raiseFrom(hold, stepKg(currentKg, grid, 1), `Вышло ${reps} при цели ${repMax}`)
+            : null,
       }
-      return { action: 'continue', weight: snapKg(currentKg, grid, 'nearest') }
     }
     case 'limit':
       return {
         action: 'continue',
-        weight: snapKg(currentKg, grid, 'nearest'),
+        weight: hold,
+        raise: null,
         note: 'На пределе — вес в следующем подходе держим',
       }
     case 'failed':
-      return { action: 'continue', weight: stepKg(currentKg, grid, -1) }
+      return { action: 'continue', weight: stepKg(currentKg, grid, -1), raise: null }
   }
 }
 
