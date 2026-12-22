@@ -5,7 +5,13 @@ import { LatestSession, SessionRow } from '@/components/session-list'
 import { currentUser } from '@/lib/access'
 import { startSession } from '@/lib/session/actions'
 import { defaultGymId } from '@/lib/session/default-gym'
-import { listGyms, listTemplates, recentSessions } from '@/lib/session/queries'
+import { defaultTemplateId } from '@/lib/session/default-template'
+import {
+  listGyms,
+  listTemplates,
+  recentSessions,
+  templatesLastDone,
+} from '@/lib/session/queries'
 import { SubmitButton } from '@/components/submit-button'
 import { Field, Select, formStyles } from '@/components/ui/field'
 import { Page, PageHeader, Section } from '@/components/ui/page'
@@ -20,10 +26,11 @@ function buildVersion(): string {
 export default async function Home() {
   const { id: userId, email } = await currentUser()
 
-  const [gyms, templates, sessions] = await Promise.all([
+  const [gyms, templates, sessions, lastDone] = await Promise.all([
     listGyms(userId),
     listTemplates(userId),
     recentSessions(userId),
+    templatesLastDone(userId),
   ])
 
   // Последняя тренировка доступна всегда, а не только пока она не завершена:
@@ -32,6 +39,7 @@ export default async function Home() {
 
   const live = latest != null && latest.endedAt == null
   const gymId = defaultGymId(gyms, sessions)
+  const templateId = defaultTemplateId(templates, lastDone)
 
   return (
     <Page nav="/">
@@ -52,7 +60,7 @@ export default async function Home() {
           <Card>
             <form action={startSession} className={formStyles}>
               <Field label="Зал">
-                {/* key: defaultValue читается один раз, а зал после тренировки другой. */}
+                {/* key: defaultValue читается один раз, а зал и план после тренировки другие. */}
                 <Select key={gymId} name="gymId" defaultValue={gymId}>
                   {gyms.map((g) => (
                     <option key={g.id} value={g.id}>
@@ -63,7 +71,7 @@ export default async function Home() {
               </Field>
 
               <Field label="План">
-                <Select name="templateId" defaultValue={templates[0]?.id}>
+                <Select key={templateId} name="templateId" defaultValue={templateId}>
                   {templates.map((t) => (
                     <option key={t.id} value={t.id}>
                       {t.name}

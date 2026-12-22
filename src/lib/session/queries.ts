@@ -64,6 +64,33 @@ export async function recentSessions(userId: string, limit = 10) {
     .limit(limit)
 }
 
+/**
+ * Когда каждый план делали в последний раз.
+ *
+ * Сделан — значит, записан хоть один рабочий подход по пункту самого плана.
+ * Добавленное на ходу не считается: у такого пункта нет templateItemId. Планов,
+ * которых не делали ни разу, в ответе нет.
+ */
+export async function templatesLastDone(userId: string) {
+  return db
+    .select({
+      templateId: workoutSessions.templateId,
+      at: sql<Date>`max(${workoutSessions.startedAt})`.mapWith(workoutSessions.startedAt),
+    })
+    .from(workoutSessions)
+    .innerJoin(sessionItems, eq(sessionItems.sessionId, workoutSessions.id))
+    .innerJoin(setLogs, eq(setLogs.sessionItemId, sessionItems.id))
+    .where(
+      and(
+        eq(workoutSessions.userId, userId),
+        isNotNull(workoutSessions.templateId),
+        isNotNull(sessionItems.templateItemId),
+        eq(setLogs.kind, 'working'),
+      ),
+    )
+    .groupBy(workoutSessions.templateId)
+}
+
 /** Упражнения, чей тип тренажёра представлен в этом зале хоть одним исполнением. */
 export async function exercisesInGym(userId: string, gymId: string) {
   return db
