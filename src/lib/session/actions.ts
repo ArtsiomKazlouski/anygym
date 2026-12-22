@@ -30,6 +30,7 @@ import { exerciseFrom } from '@/lib/exercises/fields'
 import { rangeFromTarget } from '@/lib/exercises/target'
 import { num, oneOf, readForm, str, type FormResult } from '@/lib/form'
 import { equipmentInGym, modelsOfTypeInGym } from './queries'
+import { NO_TEMPLATE } from './template-choice'
 
 const DEFAULT_SETS = 3
 
@@ -105,8 +106,8 @@ async function loggedCount(itemId: string): Promise<number> {
 export async function startSession(formData: FormData) {
   const userId = await requireUser()
   const gym = await ownedGym(userId, str(formData, 'gymId'))
-  const templateId = str(formData, 'templateId')
-  const template = templateId ? await ownedTemplate(userId, templateId) : null
+  const choice = str(formData, 'templateId')
+  const template = choice === NO_TEMPLATE ? null : await ownedTemplate(userId, choice)
 
   // Целевые повторы живут на упражнении, поэтому берём их оттуда и кладём
   // в пункт сессии снимком: изменение цели не должно задним числом

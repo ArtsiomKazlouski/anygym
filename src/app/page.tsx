@@ -5,13 +5,14 @@ import { LatestSession, SessionRow } from '@/components/session-list'
 import { currentUser } from '@/lib/access'
 import { startSession } from '@/lib/session/actions'
 import { defaultGymId } from '@/lib/session/default-gym'
-import { defaultTemplateId } from '@/lib/session/default-template'
 import {
   listGyms,
   listTemplates,
   recentSessions,
   templatesLastDone,
 } from '@/lib/session/queries'
+import { NO_TEMPLATE, recentTemplatesFirst } from '@/lib/session/template-choice'
+import { weekdayShort } from '@/lib/dates'
 import { SubmitButton } from '@/components/submit-button'
 import { Field, Select, formStyles } from '@/components/ui/field'
 import { Page, PageHeader, Section } from '@/components/ui/page'
@@ -26,7 +27,7 @@ function buildVersion(): string {
 export default async function Home() {
   const { id: userId, email } = await currentUser()
 
-  const [gyms, templates, sessions, lastDone] = await Promise.all([
+  const [gyms, allTemplates, sessions, lastDone] = await Promise.all([
     listGyms(userId),
     listTemplates(userId),
     recentSessions(userId),
@@ -39,7 +40,7 @@ export default async function Home() {
 
   const live = latest != null && latest.endedAt == null
   const gymId = defaultGymId(gyms, sessions)
-  const templateId = defaultTemplateId(templates, lastDone)
+  const templates = recentTemplatesFirst(allTemplates, lastDone)
 
   return (
     <Page nav="/">
@@ -60,7 +61,7 @@ export default async function Home() {
           <Card>
             <form action={startSession} className={formStyles}>
               <Field label="Зал">
-                {/* key: defaultValue читается один раз, а зал и план после тренировки другие. */}
+                {/* key: defaultValue читается один раз, а зал после тренировки другой. */}
                 <Select key={gymId} name="gymId" defaultValue={gymId}>
                   {gyms.map((g) => (
                     <option key={g.id} value={g.id}>
@@ -71,13 +72,25 @@ export default async function Home() {
               </Field>
 
               <Field label="План">
-                <Select key={templateId} name="templateId" defaultValue={templateId}>
+                {/* План не подставлен: наверху только что сделанный, и начать его
+                    ещё раз было бы легко по ошибке. key сбрасывает прошлый выбор. */}
+                <Select
+                  key={latest?.id}
+                  name="templateId"
+                  required
+                  defaultValue={templates.length > 0 ? '' : NO_TEMPLATE}
+                >
+                  {templates.length > 0 && (
+                    <option value="" disabled>
+                      Выбери план
+                    </option>
+                  )}
                   {templates.map((t) => (
                     <option key={t.id} value={t.id}>
-                      {t.name}
+                      {`${t.name} (${t.lastDone ? weekdayShort(t.lastDone) : 'ни разу'})`}
                     </option>
                   ))}
-                  <option value="">Без плана</option>
+                  <option value={NO_TEMPLATE}>Без плана</option>
                 </Select>
               </Field>
 

@@ -18,6 +18,9 @@ export const dayLong = formatter({ day: 'numeric', month: 'long' })
 /** 22 дек. */
 export const dayShort = formatter({ day: 'numeric', month: 'short' })
 
+/** вт, 22 дек. */
+export const weekdayShort = formatter({ weekday: 'short', day: 'numeric', month: 'short' })
+
 /** 19:05 */
 export const time = formatter({ hour: '2-digit', minute: '2-digit' })
 
