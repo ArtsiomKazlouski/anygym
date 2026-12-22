@@ -90,9 +90,9 @@ export function EquipmentIcon({ kind, className = '' }: { kind: Kind; className?
 export function EquipmentThumb({ kind, className = '' }: { kind: Kind; className?: string }) {
   return (
     <span
-      className={`flex items-center justify-center rounded-lg bg-black/5 dark:bg-white/10 ${className}`}
+      className={`flex items-center justify-center rounded-control bg-sunken text-muted ${className}`}
     >
-      <EquipmentIcon kind={kind} className="size-1/2 opacity-40" />
+      <EquipmentIcon kind={kind} className="size-1/2" />
     </span>
   )
 }

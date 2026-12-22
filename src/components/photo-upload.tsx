@@ -3,6 +3,8 @@
 import { useState } from 'react'
 import { EquipmentThumb } from '@/components/equipment-icon'
 import { SubmitButton } from '@/components/submit-button'
+import { buttonStyles } from '@/components/ui/button'
+import { Icon } from '@/components/ui/icon'
 import { deletePhoto, savePhoto } from '@/lib/equipment/actions'
 import type { equipmentTypes } from '@/db/schema'
 
@@ -73,46 +75,46 @@ export function PhotoUpload({
     <div className="flex flex-col gap-3">
       {shown ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={shown}
-          alt="Фото тренажёра"
-          className="w-full rounded-2xl border border-black/10 object-cover dark:border-white/15"
-        />
+        <img src={shown} alt="Фото тренажёра" className="w-full rounded-control object-cover" />
       ) : (
-        <EquipmentThumb kind={kind} className="h-32 w-full rounded-2xl" />
+        <EquipmentThumb kind={kind} className="h-32 w-full" />
       )}
 
       <form action={savePhoto} className="flex flex-col gap-2">
         <input type="hidden" name="modelId" value={modelId} />
         <input type="hidden" name="photo" value={preview ?? ''} />
 
-        <label className="rounded-xl border border-dashed border-black/20 px-4 py-3 text-center text-sm opacity-70 dark:border-white/25">
+        <label
+          className={
+            buttonStyles({ variant: 'secondary' }) +
+            ' cursor-pointer has-focus-visible:outline-2 has-focus-visible:outline-accent'
+          }
+        >
+          <Icon name="camera" />
           {busy ? 'Сжимаю…' : shown ? 'Переснять' : 'Сделать снимок'}
           <input
             type="file"
             accept="image/*"
             capture="environment"
             onChange={onPick}
-            className="hidden"
+            className="sr-only"
           />
         </label>
 
-        {error && <p className="text-xs text-red-600 dark:text-red-400">{error}</p>}
+        {error && <p className="text-caption text-danger">{error}</p>}
 
         {preview && (
           <>
-            <p className="text-xs opacity-45">Готово к отправке, около {sizeKb} КБ.</p>
-            <SubmitButton className="rounded-xl bg-black py-3 text-sm font-medium text-white dark:bg-white dark:text-black">
-              Сохранить фото
-            </SubmitButton>
+            <p className="text-caption text-muted">Готово к отправке, около {sizeKb} КБ.</p>
+            <SubmitButton>Сохранить фото</SubmitButton>
           </>
         )}
       </form>
 
       {currentUrl && !preview && (
-        <form action={deletePhoto} className="text-right">
+        <form action={deletePhoto} className="text-center">
           <input type="hidden" name="modelId" value={modelId} />
-          <SubmitButton className="px-2 py-1 text-xs opacity-35 hover:opacity-100">
+          <SubmitButton variant="danger" size="sm">
             Удалить фото
           </SubmitButton>
         </form>

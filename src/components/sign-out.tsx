@@ -19,9 +19,8 @@ export function SignOut({ email }: { email: string | null | undefined }) {
           event.preventDefault()
         }
       }}
-      className="pb-2 text-center"
     >
-      <SubmitButton className="text-xs opacity-30 hover:opacity-70">
+      <SubmitButton variant="ghost" size="sm">
         Выйти{email ? ` из ${email}` : ''}
       </SubmitButton>
     </form>

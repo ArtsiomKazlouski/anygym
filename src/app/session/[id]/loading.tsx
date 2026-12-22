@@ -1,3 +1,5 @@
+import { Page } from '@/components/ui/page'
+
 /**
  * Скелет на время перехода.
  *
@@ -18,20 +20,24 @@ export default function Loading() {
         className="pointer-events-none fixed inset-x-0 z-50 h-1.5 overflow-hidden"
         style={{ top: 'env(safe-area-inset-top, 0px)' }}
       >
-        <div className="anygym-running h-full bg-emerald-500" />
+        <div className="anygym-running h-full bg-success" />
       </div>
-      <main className="mx-auto flex min-h-dvh w-full max-w-md animate-pulse flex-col gap-4 p-4">
-        <div className="flex items-center justify-between gap-3">
-          <div className="h-5 w-28 rounded bg-black/10 dark:bg-white/15" />
-          <div className="h-8 w-24 rounded-full bg-black/10 dark:bg-white/15" />
+      <Page>
+        <div className="flex animate-pulse flex-col gap-6">
+          <div className="flex flex-col gap-2">
+            <div className="flex h-11 items-center justify-between gap-3">
+              <div className="h-5 w-28 rounded-chip bg-sunken" />
+              <div className="h-11 w-28 rounded-control bg-sunken" />
+            </div>
+            <div className="h-8 w-56 rounded-chip bg-sunken" />
+            <div className="h-5 w-32 rounded-chip bg-sunken" />
+          </div>
+          <div className="flex flex-col gap-3">
+            <div className="h-80 rounded-card bg-surface" />
+            <div className="h-56 rounded-card bg-surface" />
+          </div>
         </div>
-        <div className="h-6 w-44 rounded bg-black/10 dark:bg-white/15" />
-
-        <div className="mt-2 h-44 rounded-2xl bg-black/5 dark:bg-white/10" />
-        {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="h-14 rounded-2xl bg-black/5 dark:bg-white/10" />
-        ))}
-      </main>
+      </Page>
     </>
   )
 }

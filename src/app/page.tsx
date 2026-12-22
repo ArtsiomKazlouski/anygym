@@ -1,13 +1,15 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { auth } from '@/auth'
-import { AppNav } from '@/components/app-nav'
 import { BuildFooter } from '@/components/build-footer'
 import { SignOut } from '@/components/sign-out'
-import { SessionRow } from '@/components/session-list'
+import { LatestSession, SessionRow } from '@/components/session-list'
 import { startSession } from '@/lib/session/actions'
 import { listGyms, listTemplates, recentSessions } from '@/lib/session/queries'
 import { SubmitButton } from '@/components/submit-button'
+import { Field, Select, formStyles } from '@/components/ui/field'
+import { Page, PageHeader, Section } from '@/components/ui/page'
+import { Card, Empty, List } from '@/components/ui/surface'
 
 /** На Vercel — короткий хэш коммита, локально — «локально». */
 function buildVersion(): string {
@@ -30,75 +32,70 @@ export default async function Home() {
   // раньше кнопка исчезала после «Завершить», и попасть в неё было нечем.
   const [latest, ...earlier] = sessions
 
+  const live = latest != null && latest.endedAt == null
+
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col gap-8 p-5">
-      <header>
-        <AppNav current="/" />
-      </header>
+    <Page nav="/">
+      <PageHeader title="Тренировки" />
 
-      {latest && <SessionRow row={latest} primary />}
+      {latest && <LatestSession row={latest} />}
 
-      {gyms.length === 0 ? (
-        <p className="text-sm opacity-60">
-          Залов пока нет —{' '}
-          <Link href="/gyms" className="underline underline-offset-4">
-            заведи первый
-          </Link>
-          .
-        </p>
-      ) : (
-        <form action={startSession} className="flex flex-col gap-4">
-          <label className="flex flex-col gap-2">
-            <span className="text-sm opacity-60">Зал</span>
-            <select
-              name="gymId"
-              defaultValue={gyms[0]?.id}
-              className="rounded-xl border border-black/15 bg-transparent px-4 py-3 text-base dark:border-white/20"
-            >
-              {gyms.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.name}
-                </option>
-              ))}
-            </select>
-          </label>
+      <Section title={live ? 'Начать другую' : 'Новая тренировка'}>
+        {gyms.length === 0 ? (
+          <Empty>
+            Залов пока нет —{' '}
+            <Link href="/gyms" className="font-medium text-accent">
+              заведи первый
+            </Link>
+            .
+          </Empty>
+        ) : (
+          <Card>
+            <form action={startSession} className={formStyles}>
+              <Field label="Зал">
+                <Select name="gymId" defaultValue={gyms[0]?.id}>
+                  {gyms.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
 
-          <label className="flex flex-col gap-2">
-            <span className="text-sm opacity-60">Тренировка</span>
-            <select
-              name="templateId"
-              defaultValue={templates[0]?.id}
-              className="rounded-xl border border-black/15 bg-transparent px-4 py-3 text-base dark:border-white/20"
-            >
-              {templates.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-              <option value="">Без плана</option>
-            </select>
-          </label>
+              <Field label="План">
+                <Select name="templateId" defaultValue={templates[0]?.id}>
+                  {templates.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                  <option value="">Без плана</option>
+                </Select>
+              </Field>
 
-          <SubmitButton className="rounded-2xl bg-black px-5 py-4 text-base font-medium text-white dark:bg-white dark:text-black">
-            {latest && latest.endedAt == null ? 'Начать новую' : 'Начать тренировку'}
-          </SubmitButton>
-        </form>
-      )}
+              {/* Пока идёт тренировка, главное на экране — вернуться в неё. */}
+              <SubmitButton variant={live ? 'secondary' : 'primary'}>
+                {live ? 'Начать новую' : 'Начать тренировку'}
+              </SubmitButton>
+            </form>
+          </Card>
+        )}
+      </Section>
 
       {earlier.length > 0 && (
-        <section>
-          <h2 className="mb-1 text-xs uppercase tracking-wide opacity-40">История</h2>
-          <div className="flex flex-col">
+        <Section title="История">
+          <List>
             {earlier.map((row) => (
               <SessionRow key={row.id} row={row} />
             ))}
-          </div>
-        </section>
+          </List>
+        </Section>
       )}
 
-      <BuildFooter version={buildVersion()} />
-
-      <SignOut email={session.user?.email} />
-    </main>
+      <footer className="mt-auto flex flex-col items-center">
+        <SignOut email={session.user?.email} />
+        <BuildFooter version={buildVersion()} />
+      </footer>
+    </Page>
   )
 }

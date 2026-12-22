@@ -4,6 +4,11 @@ import { gridOptions } from '@/lib/engine'
 import { unitsLabel } from '@/lib/units'
 import type { ItemPlan } from '@/lib/session/plan'
 import { SubmitButton } from '@/components/submit-button'
+import { buttonStyles } from '@/components/ui/button'
+import { MinorDisclosure } from '@/components/ui/disclosure'
+import { Field, Input, Select, formStyles } from '@/components/ui/field'
+import { Icon } from '@/components/ui/icon'
+import { Notice } from '@/components/ui/surface'
 import {
   addSet,
   deferItem,
@@ -19,30 +24,21 @@ type Logged = typeof setLogs.$inferSelect
 
 type Model = { id: string; name: string; locationNote: string | null }
 
-type Props = {
-  row: {
-    item: {
-      id: string
-      status: 'pending' | 'active' | 'done' | 'deferred' | 'skipped'
-      targetSets: number
-      repMin: number
-      repMax: number
-      exerciseId: string | null
-      equipmentModelId: string | null
-      extraSets: number
-      deferredCount: number
-    }
-    templateItem: { note: string | null } | null
-    exercise: { id: string; name: string } | null
-    model: { id: string; name: string } | null
+type Row = {
+  item: {
+    id: string
+    status: 'pending' | 'active' | 'done' | 'deferred' | 'skipped'
+    targetSets: number
+    repMin: number
+    repMax: number
+    exerciseId: string | null
+    equipmentModelId: string | null
+    extraSets: number
+    deferredCount: number
   }
-  logged: Logged[]
-  isCurrent: boolean
-  plan: ItemPlan | null
-  /** Исполнения этого типа, стоящие в зале. Пусто — выбирать не из чего. */
-  models: Model[]
-  /** Мышечная группа упражнения — подпись над названием. */
-  muscleTitle: string
+  templateItem: { note: string | null } | null
+  exercise: { id: string; name: string } | null
+  model: { id: string; name: string } | null
 }
 
 const ROLE_LABEL = {
@@ -91,88 +87,149 @@ const FEEDBACK_RAMP = [
   { value: 'limit', label: 'Тяжелее, чем ждал', hint: 'верх срежем' },
 ] as const
 
-export function ItemCard({ row, logged, isCurrent, plan, models, muscleTitle }: Props) {
-  const { item, exercise } = row
-  const title = exercise?.name ?? 'Упражнение удалено'
-  const muted = item.status === 'done' || item.status === 'skipped'
+/** Подписи частей плана. Подводка и работа — разные числа, и видно, где граница. */
+const GROUP_LABEL = { warmup: 'Разминка', ramp: 'Подводка', working: 'Работа' } as const
 
-  if (!isCurrent) {
+const titleOf = (row: Row) => row.exercise?.name ?? 'Упражнение удалено'
+
+/** Состояние пункта значком: список читается сверху вниз, не вчитываясь в подписи. */
+function StatusMark({ status, started }: { status: Row['item']['status']; started: boolean }) {
+  const base = 'flex size-6 shrink-0 items-center justify-center rounded-full '
+  if (status === 'done')
     return (
-      <section
-        className={`rounded-2xl border border-black/10 px-4 py-3 dark:border-white/15 ${muted ? 'opacity-45' : ''}`}
-      >
-        <div className="flex items-center justify-between gap-3">
-          {/* Вся строка — переход к упражнению: порядок в зале не совпадает
-              с планом, и к любому пункту нужно уметь перейти тапом. */}
-          <form action={focusItem} className="min-w-0 flex-1">
-            <input type="hidden" name="itemId" value={item.id} />
-            <SubmitButton className="w-full rounded-xl text-left">
-              <span className="block truncate text-sm font-medium">{title}</span>
-              <span className="block text-xs opacity-50">
-                {item.status === 'done' && `сделано, подходов ${logged.length}`}
-                {item.status === 'skipped' && 'пропущено'}
-                {item.status === 'deferred' &&
-                  `занято${logged.length ? `, подходов ${logged.length}` : ''}`}
-                {(item.status === 'pending' || item.status === 'active') &&
-                  (logged.length > 0
-                    ? `начато, подходов ${logged.length}`
-                    : `${item.targetSets} подх. × ${item.repMax}`)}
-              </span>
-            </SubmitButton>
-          </form>
-          <div className="flex shrink-0 gap-2">
-            {/*
-              Убрать можно только пока ничего не записано: у начатого
-              упражнения есть подходы, и удаление молча стёрло бы их.
-              Незаконченные пункты закроются сами при завершении тренировки.
-            */}
-            {logged.length === 0 && item.status !== 'done' && (
-              <form action={removeSessionItem}>
-                <input type="hidden" name="itemId" value={item.id} />
-                <SubmitButton className="rounded-full px-2 py-1.5 text-xs opacity-40 hover:opacity-100">
-                  Убрать
-                </SubmitButton>
-              </form>
-            )}
-          </div>
-        </div>
-      </section>
+      <span className={base + 'bg-success-soft text-success'}>
+        <Icon name="check" className="size-4" />
+      </span>
     )
-  }
+  if (status === 'deferred')
+    return (
+      <span className={base + 'bg-warning-soft text-warning'}>
+        <Icon name="clock" className="size-4" />
+      </span>
+    )
+  if (status === 'skipped')
+    return (
+      <span className={base + 'bg-sunken text-muted'}>
+        <Icon name="close" className="size-4" />
+      </span>
+    )
+  return (
+    <span className={base + 'border-2 ' + (started ? 'border-accent' : 'border-line-strong')} />
+  )
+}
+
+/** Любое упражнение, кроме текущего: строка списка. */
+export function ItemRow({ row, logged }: { row: Row; logged: Logged[] }) {
+  const { item } = row
+  const closed = item.status === 'done' || item.status === 'skipped'
 
   return (
-    <section className="rounded-2xl border-2 border-black/80 px-4 py-4 dark:border-white/80">
-      <div className="flex items-start justify-between gap-3">
+    <div className="flex items-center">
+      {/* Вся строка — переход к упражнению: порядок в зале не совпадает
+          с планом, и к любому пункту нужно уметь перейти тапом. */}
+      <form action={focusItem} className="min-w-0 flex-1">
+        <input type="hidden" name="itemId" value={item.id} />
+        <SubmitButton
+          variant="bare"
+          className="flex min-h-14 w-full items-center gap-3 rounded-control px-4 py-2.5 text-left -outline-offset-2 active:bg-sunken"
+        >
+          <StatusMark status={item.status} started={logged.length > 0} />
+          <span className="min-w-0 flex-1">
+            <span
+              className={`line-clamp-2 text-body font-medium ${closed ? 'text-muted' : ''}`}
+            >
+              {titleOf(row)}
+            </span>
+            <span className="block truncate text-caption text-muted">
+              {item.status === 'done' && `Сделано, подходов ${logged.length}`}
+              {item.status === 'skipped' && 'Пропущено'}
+              {item.status === 'deferred' &&
+                `Занято${logged.length ? `, подходов ${logged.length}` : ''}`}
+              {(item.status === 'pending' || item.status === 'active') &&
+                (logged.length > 0
+                  ? `Начато, подходов ${logged.length}`
+                  : `${item.targetSets} подх. × ${item.repMax}`)}
+            </span>
+          </span>
+        </SubmitButton>
+      </form>
+      {/*
+        Убрать можно только пока ничего не записано: у начатого
+        упражнения есть подходы, и удаление молча стёрло бы их.
+        Незаконченные пункты закроются сами при завершении тренировки.
+      */}
+      {logged.length === 0 && item.status !== 'done' && (
+        <form action={removeSessionItem} className="shrink-0 pr-1">
+          <input type="hidden" name="itemId" value={item.id} />
+          <SubmitButton variant="ghost" size="icon" aria-label={`Убрать: ${titleOf(row)}`}>
+            <Icon name="close" />
+          </SubmitButton>
+        </form>
+      )}
+    </div>
+  )
+}
+
+/**
+ * Текущее упражнение.
+ *
+ * Порядок внутри — порядок действий: что делаем, как настроить, какой вес,
+ * записать. Уже записанное стоит под формой: на него смотрят реже, а над
+ * формой оно с каждым подходом сдвигало бы кнопки вниз, за край экрана.
+ */
+export function CurrentItem({
+  row,
+  logged,
+  plan,
+  models,
+  muscleTitle,
+}: {
+  row: Row
+  logged: Logged[]
+  plan: ItemPlan | null
+  /** Исполнения этого типа, стоящие в зале. Пусто — выбирать не из чего. */
+  models: Model[]
+  /** Мышечная группа упражнения — подпись под названием. */
+  muscleTitle: string
+}) {
+  const { item } = row
+  const setup = Object.entries(plan?.setup ?? {})
+
+  return (
+    <section className="flex flex-col gap-4 rounded-card bg-surface p-4 ring-2 ring-accent">
+      <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <div className="text-xs uppercase tracking-wide opacity-40">
+          <h2 className="text-title font-semibold text-pretty">{titleOf(row)}</h2>
+          <p className="text-caption text-muted">
             {muscleTitle}
-            {row.model && models.length > 1 && ` · ${row.model.name}`}
-          </div>
-          <h2 className="text-lg font-semibold leading-tight">{title}</h2>
+            {row.model && models.length > 1 && `, ${row.model.name}`}
+          </p>
+          {row.templateItem?.note && (
+            <p className="mt-1 text-caption text-muted">{row.templateItem.note}</p>
+          )}
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="-mt-1.5 -mr-2 flex shrink-0 items-center">
           {plan?.modelId && (
             <Link
               href={`/equipment/${plan.modelId}`}
               aria-label="Памятка по тренажёру"
               title="Памятка по тренажёру: настройки, сетка весов, фото"
-              className="flex size-8 items-center justify-center rounded-full border border-black/15 text-sm opacity-60 transition duration-75 active:scale-90 dark:border-white/20"
+              className={
+                buttonStyles({ variant: 'ghost', size: 'icon' }) +
+                ' transition duration-75 active:scale-90'
+              }
             >
-              i
+              <Icon name="info" className="size-6" />
             </Link>
           )}
           <form action={deferItem}>
             <input type="hidden" name="itemId" value={item.id} />
-            <SubmitButton className="rounded-full border border-black/15 px-3 py-1.5 text-xs dark:border-white/20">
+            <SubmitButton variant="ghost" size="sm">
               {logged.length > 0 ? 'Прервали' : 'Занято'}
             </SubmitButton>
           </form>
         </div>
       </div>
-
-      {row.templateItem?.note && (
-        <p className="mt-2 text-xs opacity-50">{row.templateItem.note}</p>
-      )}
 
       {/*
         На чём делаем сегодня. Передних блоков в зале бывает два, и рычаг
@@ -189,25 +246,27 @@ export function ItemCard({ row, logged, isCurrent, plan, models, muscleTitle }: 
       {models.length > 0 &&
         logged.length === 0 &&
         (models.length > 1 || !item.equipmentModelId) && (
-          <form action={pickModel} className="mt-3 flex gap-2 overflow-x-auto pb-1">
+          <form action={pickModel} className="flex flex-col gap-2">
             <input type="hidden" name="itemId" value={item.id} />
             {models.map((m) => {
               const chosen = m.id === item.equipmentModelId
               return (
                 <SubmitButton
                   key={m.id}
+                  variant={chosen ? 'tonal' : 'secondary'}
+                  size="sm"
                   name="equipmentModelId"
                   value={m.id}
-                  className={`shrink-0 rounded-full px-3 py-1.5 text-xs ${
-                    chosen
-                      ? 'bg-black text-white dark:bg-white dark:text-black'
-                      : 'border border-black/15 dark:border-white/20'
-                  }`}
+                  aria-pressed={chosen}
+                  className="py-2 text-left"
                 >
-                  {m.name}
-                  {m.locationNote && (
-                    <span className="ml-1 opacity-50">· {m.locationNote}</span>
-                  )}
+                  <span className="min-w-0 flex-1">
+                    {m.name}
+                    {m.locationNote && (
+                      <span className="block text-caption font-normal">{m.locationNote}</span>
+                    )}
+                  </span>
+                  {chosen && <Icon name="check" />}
                 </SubmitButton>
               )
             })}
@@ -215,53 +274,10 @@ export function ItemCard({ row, logged, isCurrent, plan, models, muscleTitle }: 
         )}
 
       {models.length === 0 && !item.equipmentModelId && (
-        <p className="mt-3 rounded-xl bg-amber-500/10 px-3 py-2 text-xs opacity-80">
+        <Notice>
           В этом зале такой тренажёр не заведён — поэтому нет ни веса, ни истории по нему.
           Заведи его в «Залах», и упражнение заработает здесь так же, как в другом зале.
-        </p>
-      )}
-
-      {plan && plan.planned.length > 0 && (
-        <div className="mt-3">
-          <div className="text-xs opacity-40">
-            {(() => {
-              const lead = plan.planned.filter((s) => s.role === 'ramp').length
-              const work = plan.planned.length - lead
-              return lead > 0
-                ? `План: подводка ${lead}, работа ${work} × ${plan.repMax}`
-                : `План: ${work} подх. × ${plan.repMax}`
-            })()}
-          </div>
-          <div className="mt-1.5 flex flex-wrap gap-1.5">
-            {plan.planned.map((s, i) => {
-              const actual = logged[i]
-              const state = actual ? 'done' : i === logged.length ? 'now' : 'next'
-              const mark = s.role === 'warmup' ? '°' : s.role === 'ramp' ? '~' : ''
-
-              // Сделанный подход показывает факт. Запланированный — только вес:
-              // повторы у всех подходов одни и те же, и цель уже написана
-              // в шапке, повторять её в каждой плашке нечего.
-              const text = actual ? `${actual.weight}×${actual.reps}` : `${s.weight.weight}`
-
-              return (
-                <span
-                  key={`${i}-${s.weight.weight}`}
-                  className={
-                    'rounded-lg px-2 py-1 text-xs tabular-nums ' +
-                    (state === 'done'
-                      ? 'bg-black/5 opacity-45 dark:bg-white/10'
-                      : state === 'now'
-                        ? 'bg-black font-semibold text-white dark:bg-white dark:text-black'
-                        : 'border border-black/15 opacity-60 dark:border-white/20')
-                  }
-                >
-                  {mark}
-                  {text}
-                </span>
-              )
-            })}
-          </div>
-        </div>
+        </Notice>
       )}
 
       {plan?.photoUrl && (
@@ -269,53 +285,27 @@ export function ItemCard({ row, logged, isCurrent, plan, models, muscleTitle }: 
         <img
           src={plan.photoUrl}
           alt=""
-          className="mt-3 max-h-40 w-full rounded-xl object-cover"
+          className="max-h-40 w-full rounded-control object-cover"
         />
       )}
 
-      {plan?.setup && Object.keys(plan.setup).length > 0 && (
-        <div className="mt-3 rounded-xl bg-black/5 px-3 py-2 text-sm dark:bg-white/10">
-          <span className="opacity-50">Настройки: </span>
-          {Object.entries(plan.setup)
-            .map(([k, v]) => `${k} ${v}`)
-            .join(', ')}
-        </div>
+      {setup.length > 0 && (
+        <dl className="flex flex-wrap gap-x-4 gap-y-1 rounded-control bg-sunken px-3 py-2.5 text-body">
+          {setup.map(([k, v]) => (
+            <div key={k} className="flex gap-1.5">
+              <dt className="text-muted first-letter:uppercase">{k}</dt>
+              <dd className="font-semibold">{v}</dd>
+            </div>
+          ))}
+        </dl>
       )}
 
-      {logged.length > 0 && (
-        <ol className="mt-3 flex flex-col gap-1">
-          {logged.map((s, i) => {
-            const gap = i > 0 ? gapLabel(logged[i - 1].loggedAt, s.loggedAt) : null
-            return (
-              <li key={s.id} className="flex items-center gap-2 text-sm">
-                <span className="w-24 shrink-0 tabular-nums opacity-70">
-                  {s.weight} {unitsLabel(s.units)}
-                </span>
-                <span className="shrink-0 tabular-nums opacity-70">{s.reps} повт</span>
-                <span className="min-w-0 flex-1 truncate text-xs opacity-45">
-                  {s.feedback ? FEEDBACK_LABEL[s.feedback] : ROLE_LABEL[s.kind]}
-                  {gap && ` · через ${gap}`}
-                  {s.painZone && ' · боль'}
-                </span>
-                <form action={deleteSet}>
-                  <input type="hidden" name="setId" value={s.id} />
-                  <SubmitButton
-                    aria-label="Удалить подход"
-                    className="shrink-0 rounded-full border border-black/15 px-2.5 py-1 text-xs opacity-50 hover:opacity-100 dark:border-white/20"
-                  >
-                    Удалить
-                  </SubmitButton>
-                </form>
-              </li>
-            )
-          })}
-        </ol>
-      )}
+      {plan && plan.planned.length > 0 && <PlanStrip plan={plan} logged={logged} />}
 
       {plan?.notes && plan.notes.length > 0 && (
-        <ul className="mt-3 flex flex-col gap-1">
+        <ul className="flex flex-col gap-1">
           {plan.notes.map((n) => (
-            <li key={n} className="text-xs opacity-55">
+            <li key={n} className="text-caption text-muted">
               {n}
             </li>
           ))}
@@ -337,37 +327,141 @@ export function ItemCard({ row, logged, isCurrent, plan, models, muscleTitle }: 
           lastReps={logged[logged.length - 1]?.reps ?? null}
         />
       ) : (
-        <div className="mt-4 flex flex-col gap-3">
-          <p className="text-sm opacity-60">
-            {!item.exerciseId
-              ? 'Упражнение удалено из каталога — записывать некуда.'
-              : !item.equipmentModelId
-                ? models.length > 0
-                  ? 'Выбери, на каком тренажёре делаешь.'
-                  : ''
-                : logged.length > 0
-                  ? `Все подходы записаны — ${logged.length} из ${item.targetSets}.`
-                  : 'Подходов в плане нет.'}
-          </p>
-          {item.exerciseId && item.equipmentModelId && (
-            <div className="flex gap-2">
-              <form action={addSet} className="flex-1">
-                <input type="hidden" name="itemId" value={item.id} />
-                <SubmitButton className="w-full rounded-2xl border border-black/15 py-4 text-base dark:border-white/20">
-                  Ещё подход
+        <AfterSets item={item} logged={logged} hasModels={models.length > 0} />
+      )}
+
+      {logged.length > 0 && <LoggedSets logged={logged} />}
+    </section>
+  )
+}
+
+/** План подходов: что сделано, что сейчас и что впереди. */
+function PlanStrip({ plan, logged }: { plan: ItemPlan; logged: Logged[] }) {
+  // Подряд идущие подходы одной роли — одна группа со своей подписью.
+  const groups: { role: keyof typeof GROUP_LABEL; from: number; to: number }[] = []
+  plan.planned.forEach((s, i) => {
+    const last = groups[groups.length - 1]
+    if (last?.role === s.role) last.to = i + 1
+    else groups.push({ role: s.role, from: i, to: i + 1 })
+  })
+
+  return (
+    <div className="flex flex-wrap gap-x-4 gap-y-3">
+      {groups.map((g) => (
+        <div key={g.from} className="flex flex-col gap-1.5">
+          <span className="text-caption font-medium text-muted">
+            {GROUP_LABEL[g.role]}
+            {g.role === 'working' && ` по ${plan.repMax}`}
+          </span>
+          <div className="flex flex-wrap gap-1.5">
+            {plan.planned.slice(g.from, g.to).map((s, k) => {
+              const i = g.from + k
+              const actual = logged[i]
+              const state = actual ? 'done' : i === logged.length ? 'now' : 'next'
+
+              // Сделанный подход показывает факт. Запланированный — только вес:
+              // повторы у всех подходов одни и те же, и цель уже написана
+              // в подписи, повторять её в каждой плашке нечего.
+              return (
+                <span
+                  key={i}
+                  className={
+                    'rounded-chip px-2 py-1 text-body font-medium tabular-nums ' +
+                    (state === 'done'
+                      ? 'bg-success-soft text-success'
+                      : state === 'now'
+                        ? 'bg-accent text-on-accent'
+                        : 'bg-sunken text-muted')
+                  }
+                >
+                  {actual ? `${actual.weight}×${actual.reps}` : s.weight.weight}
+                </span>
+              )
+            })}
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/** Записанные подходы: проверить себя и стереть ошибочный. */
+function LoggedSets({ logged }: { logged: Logged[] }) {
+  return (
+    <div className="border-t border-line pt-3">
+      <h3 className="text-caption font-medium text-muted">Записано</h3>
+      <ol className="flex flex-col">
+        {logged.map((s, i) => {
+          const gap = i > 0 ? gapLabel(logged[i - 1].loggedAt, s.loggedAt) : null
+          return (
+            <li key={s.id} className="flex min-h-11 items-center gap-3">
+              <span className="w-28 shrink-0 text-body font-medium tabular-nums">
+                {s.weight} {unitsLabel(s.units)} × {s.reps}
+              </span>
+              <span className="min-w-0 flex-1 text-caption text-muted">
+                {s.kind === 'working' && s.feedback
+                  ? FEEDBACK_LABEL[s.feedback]
+                  : ROLE_LABEL[s.kind]}
+                {s.kind === 'ramp' && s.feedback === 'limit' && ', тяжелее, чем ждал'}
+                {gap && `, через ${gap}`}
+                {s.painZone && (
+                  <span className="font-medium text-danger">, боль: {s.painZone}</span>
+                )}
+              </span>
+              <form action={deleteSet} className="-mr-3">
+                <input type="hidden" name="setId" value={s.id} />
+                <SubmitButton
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`Удалить подход ${s.weight} × ${s.reps}`}
+                >
+                  <Icon name="trash" />
                 </SubmitButton>
               </form>
-              <form action={finishItem} className="flex-1">
-                <input type="hidden" name="itemId" value={item.id} />
-                <SubmitButton className="w-full rounded-2xl bg-black py-4 text-base font-medium text-white dark:bg-white dark:text-black">
-                  Дальше
-                </SubmitButton>
-              </form>
-            </div>
-          )}
+            </li>
+          )
+        })}
+      </ol>
+    </div>
+  )
+}
+
+/** Записывать больше нечего: добавить подход или идти дальше. */
+function AfterSets({
+  item,
+  logged,
+  hasModels,
+}: {
+  item: Row['item']
+  logged: Logged[]
+  hasModels: boolean
+}) {
+  const message = !item.exerciseId
+    ? 'Упражнение удалено из каталога — записывать некуда.'
+    : !item.equipmentModelId
+      ? hasModels
+        ? 'Выбери, на каком тренажёре делаешь.'
+        : ''
+      : logged.length > 0
+        ? `Все подходы записаны — ${logged.length} из ${item.targetSets}.`
+        : 'Подходов в плане нет.'
+
+  return (
+    <>
+      {message && <p className="text-body text-muted">{message}</p>}
+      {item.exerciseId && item.equipmentModelId && (
+        <div className="grid grid-cols-2 gap-3">
+          <form action={addSet} className="grid">
+            <input type="hidden" name="itemId" value={item.id} />
+            <SubmitButton variant="secondary">Ещё подход</SubmitButton>
+          </form>
+          <form action={finishItem} className="grid">
+            <input type="hidden" name="itemId" value={item.id} />
+            <SubmitButton>Дальше</SubmitButton>
+          </form>
         </div>
       )}
-    </section>
+    </>
   )
 }
 
@@ -397,47 +491,37 @@ function SetForm({
   const weights = gridOptions(plan.grid, { around: current?.weight.weightKg })
   const repChoices = Array.from({ length: Math.max(30, repHi + 10) }, (_, i) => i + 1)
 
-  const field =
-    'w-full rounded-xl border border-black/15 bg-transparent px-3 py-3 text-3xl ' +
-    'font-semibold tabular-nums dark:border-white/20'
+  const answers = role === 'ramp' ? FEEDBACK_RAMP : FEEDBACK_WORKING
 
   return (
-    <form action={logSet} className="mt-4 flex flex-col gap-3">
+    <form action={logSet} className={formStyles}>
       <input type="hidden" name="itemId" value={itemId} />
       <input type="hidden" name="kind" value={role} />
       <input type="hidden" name="prescribedKg" value={current?.weight.weightKg ?? ''} />
       <input type="hidden" name="source" value={plan.prescription.source} />
 
       {plan.manualEntry && (
-        <p className="rounded-xl bg-amber-500/10 px-3 py-2 text-xs opacity-80">
+        <Notice>
           Веса по этому упражнению я ещё не знаю. Поставь сам и запиши подход — дальше буду
           вести сам, и в следующий раз вспомню.
-        </p>
+        </Notice>
       )}
 
-      <div className="flex items-end gap-3">
-        <label className="flex flex-1 flex-col gap-1">
-          <span className="text-xs opacity-50">
-            Вес, {unitsLabel(units)} ·{' '}
-            <span className="whitespace-nowrap">{ROLE_LABEL[role]}</span>
-          </span>
+      <div className="grid grid-cols-[3fr_2fr] gap-3">
+        <Field label={`Вес, ${unitsLabel(units)}`}>
           {weights.length > 0 ? (
-            <select
-              name="weight"
-              required
-              defaultValue={current?.weight.weight ?? ''}
-              className={field}
-            >
+            <Select figure name="weight" required defaultValue={current?.weight.weight ?? ''}>
               {current == null && <option value="">—</option>}
               {weights.map((w) => (
                 <option key={w} value={w}>
                   {w}
                 </option>
               ))}
-            </select>
+            </Select>
           ) : (
             // Сетка железки неизвестна — остаётся ввод руками.
-            <input
+            <Input
+              figure
               name="weight"
               type="number"
               inputMode="decimal"
@@ -445,64 +529,61 @@ function SetForm({
               required
               placeholder="—"
               defaultValue={current?.weight.weight ?? ''}
-              className={field}
             />
           )}
-        </label>
-        <label className="flex w-32 flex-col gap-1">
-          <span className="text-xs opacity-50">
-            Повторы · цель <span className="whitespace-nowrap">{repTarget}</span>
-          </span>
+        </Field>
+        <Field label={`Повторы, цель ${repTarget}`}>
           {/* Сколько вышло в прошлом подходе — вероятнее, чем верх диапазона. */}
-          <select name="reps" required defaultValue={lastReps ?? repHi} className={field}>
+          <Select figure name="reps" required defaultValue={lastReps ?? repHi}>
             {repChoices.map((r) => (
               <option key={r} value={r}>
                 {r}
               </option>
             ))}
-          </select>
-        </label>
+          </Select>
+        </Field>
       </div>
 
       {wantsFeedback ? (
-        <>
-          <p className="text-xs opacity-45">
+        <div className="flex flex-col gap-1.5">
+          <p id={`feedback-${itemId}`} className="text-caption font-medium text-muted">
             {role === 'ramp'
               ? 'Подводящий. Идём дальше по плану?'
               : 'Сколько осталось в запасе?'}
           </p>
-          <div className="flex flex-col gap-2">
-            {(role === 'ramp' ? FEEDBACK_RAMP : FEEDBACK_WORKING).map((f) => (
+          {/* Ответы равноправны, поэтому одинаковы. В ряд, а не столбиком:
+              все помещаются на экран вместе с весом. */}
+          <div
+            role="group"
+            aria-labelledby={`feedback-${itemId}`}
+            className={'grid gap-2 ' + (role === 'ramp' ? 'grid-cols-2' : 'grid-cols-3')}
+          >
+            {answers.map((f) => (
               <SubmitButton
                 key={f.value}
+                variant="tonal"
                 name="feedback"
                 value={f.value}
-                className="rounded-2xl border border-black/15 px-3 py-3 text-left dark:border-white/20"
+                className="min-h-16 flex-col !gap-0 !px-1.5"
               >
-                <span className="text-sm font-medium">{f.label}</span>
-                <span className="ml-2 text-xs opacity-50">{f.hint}</span>
+                <span className="text-body">{f.label}</span>
+                <span className="text-caption font-normal text-muted">{f.hint}</span>
               </SubmitButton>
             ))}
           </div>
-        </>
+        </div>
       ) : (
-        <SubmitButton className="rounded-2xl bg-black py-4 text-base font-medium text-white dark:bg-white dark:text-black">
-          Записал
-        </SubmitButton>
+        <SubmitButton>Записал</SubmitButton>
       )}
 
-      <details className="text-xs">
-        <summary className="cursor-pointer opacity-40">Было больно</summary>
-        <input
-          name="painZone"
-          placeholder="где именно: плечо, поясница…"
-          className="mt-2 w-full rounded-xl border border-red-500/40 bg-transparent px-3 py-2 text-sm"
-        />
-        <p className="mt-1 opacity-50">
-          Заполни поле и нажми любую кнопку — подход запишется с отметкой. Прогрессия по этому
-          упражнению встанет на паузу.
-        </p>
-      </details>
+      <MinorDisclosure label="Было больно">
+        <Field
+          label="Где именно"
+          hint="Заполни поле и нажми любую кнопку выше — подход запишется с отметкой. Прогрессия по этому упражнению встанет на паузу."
+        >
+          <Input name="painZone" placeholder="Плечо, поясница…" />
+        </Field>
+      </MinorDisclosure>
     </form>
   )
 }

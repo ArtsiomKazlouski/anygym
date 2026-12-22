@@ -1,34 +1,16 @@
 import { SubmitButton } from '@/components/submit-button'
+import { HintMore, MinorDisclosure } from '@/components/ui/disclosure'
+import { Field, Input, Select, formStyles } from '@/components/ui/field'
 import { formatLadder } from '@/lib/equipment/ladder'
-import { updateGymEquipment } from '@/lib/equipment/actions'
+import { unlinkEquipment, updateGymEquipment } from '@/lib/equipment/actions'
 import type { equipmentModels, gymEquipment } from '@/db/schema'
 
 type Link = typeof gymEquipment.$inferSelect
 type Model = Omit<typeof equipmentModels.$inferSelect, 'photo' | 'photoMime'>
 
-const field =
-  'w-full rounded-xl border border-black/15 bg-transparent px-3 py-2 text-sm dark:border-white/20'
-
-function Labelled({
-  label,
-  modelValue,
-  children,
-}: {
-  label: string
-  modelValue?: string | number | null
-  children: React.ReactNode
-}) {
-  return (
-    <label className="flex flex-col gap-1">
-      <span className="text-xs opacity-55">
-        {label}
-        {modelValue != null && modelValue !== '' && (
-          <span className="opacity-60"> · у модели {modelValue}</span>
-        )}
-      </span>
-      {children}
-    </label>
-  )
+/** Что записано у модели: пустое поле зала означает именно это значение. */
+function modelHint(value: string | number | null | undefined) {
+  return value != null && value !== '' ? `У модели ${value}` : undefined
 }
 
 /**
@@ -56,11 +38,7 @@ export function GymEquipmentOverride({
     (link.ladderOverride?.length ?? 0) > 0
 
   return (
-    <details className="mt-1">
-      <summary className="cursor-pointer text-xs opacity-45">
-        В этом зале{hasOverride ? ' · есть отличия' : ''}
-      </summary>
-
+    <MinorDisclosure label={hasOverride ? 'В этом зале, есть отличия' : 'В этом зале'}>
       <form
         key={JSON.stringify([
           link.locationNote,
@@ -72,87 +50,85 @@ export function GymEquipmentOverride({
           link.ladderOverride,
         ])}
         action={updateGymEquipment}
-        className="mt-2 flex flex-col gap-2"
+        className={formStyles}
       >
         <input type="hidden" name="linkId" value={link.id} />
         <input type="hidden" name="gymId" value={gymId} />
 
-        <Labelled label="Где стоит">
-          <input
+        <Field label="Где стоит">
+          <Input
             name="locationNote"
-            placeholder="у окна, второй ряд"
+            placeholder="У окна, второй ряд"
             defaultValue={link.locationNote ?? ''}
-            className={field}
           />
-        </Labelled>
+        </Field>
 
-        <div className="grid grid-cols-2 gap-2">
-          <Labelled label="Единицы" modelValue={model.units === 'kg' ? 'кг' : 'фунты'}>
-            <select
-              name="unitsOverride"
-              defaultValue={link.unitsOverride ?? ''}
-              className={field}
-            >
-              <option value="">как у модели</option>
+        <div className="grid grid-cols-[3fr_2fr] gap-3">
+          <Field label="Единицы" hint={modelHint(model.units === 'kg' ? 'кг' : 'фунты')}>
+            <Select name="unitsOverride" defaultValue={link.unitsOverride ?? ''}>
+              <option value="">Как у модели</option>
               <option value="kg">кг</option>
               <option value="lb">фунты</option>
-            </select>
-          </Labelled>
-          <Labelled label="Шаг" modelValue={model.step}>
-            <input
+            </Select>
+          </Field>
+          <Field label="Шаг" hint={modelHint(model.step)}>
+            <Input
               name="stepOverride"
               inputMode="decimal"
               defaultValue={link.stepOverride ?? ''}
-              className={field}
             />
-          </Labelled>
+          </Field>
         </div>
 
-        <div className="grid grid-cols-3 gap-2">
-          <Labelled label="Подводящие" modelValue={model.rampStep}>
-            <input
+        <div className="grid grid-cols-3 gap-3">
+          <Field label="Подводящие" hint={modelHint(model.rampStep)}>
+            <Input
               name="rampStepOverride"
               inputMode="decimal"
               defaultValue={link.rampStepOverride ?? ''}
-              className={field}
             />
-          </Labelled>
-          <Labelled label="Минимум" modelValue={model.minWeight}>
-            <input
+          </Field>
+          <Field label="Минимум" hint={modelHint(model.minWeight)}>
+            <Input
               name="minOverride"
               inputMode="decimal"
               defaultValue={link.minOverride ?? ''}
-              className={field}
             />
-          </Labelled>
-          <Labelled label="Максимум" modelValue={model.maxWeight}>
-            <input
+          </Field>
+          <Field label="Максимум" hint={modelHint(model.maxWeight)}>
+            <Input
               name="maxOverride"
               inputMode="decimal"
               defaultValue={link.maxOverride ?? ''}
-              className={field}
             />
-          </Labelled>
+          </Field>
         </div>
 
-        <Labelled label="Ряд весов" modelValue={formatLadder(model.ladder) || null}>
-          <input
+        <Field label="Ряд весов" hint={modelHint(formatLadder(model.ladder) || null)}>
+          <Input
             name="ladderOverride"
-            placeholder="как у модели"
+            placeholder="Как у модели"
             defaultValue={formatLadder(link.ladderOverride)}
-            className={field}
           />
-        </Labelled>
+        </Field>
 
-        <SubmitButton className="rounded-xl border border-black/15 py-2.5 text-sm dark:border-white/20">
-          Сохранить для этого зала
-        </SubmitButton>
-        <p className="text-xs opacity-40">
+        <HintMore label="Что значит пустое поле">
           Пустое поле — «как у модели». История и настройки при этом общие: в том и смысл, чтобы
           не калиброваться заново. Меняешь единицы — задай и шаг с границами: числа модели
           записаны в её единицах и иначе будут прочитаны как чужие.
-        </p>
+        </HintMore>
+        <SubmitButton variant="secondary">Сохранить для этого зала</SubmitButton>
       </form>
-    </details>
+
+      {/* Внутри, а не в строке: случайное нажатие при прокрутке списка
+          убирало бы железку из зала без вопросов. */}
+      <form action={unlinkEquipment} className="mt-1 text-center">
+        <input type="hidden" name="linkId" value={link.id} />
+        <input type="hidden" name="gymId" value={gymId} />
+        <SubmitButton variant="danger" size="sm">
+          Убрать из зала
+        </SubmitButton>
+      </form>
+    </MinorDisclosure>
   )
 }

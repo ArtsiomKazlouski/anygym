@@ -1,10 +1,13 @@
-import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { auth } from '@/auth'
 import { EquipmentForm } from '@/components/equipment-form'
 import { PhotoUpload } from '@/components/photo-upload'
 import { photoUrl } from '@/lib/equipment/columns'
 import { SubmitButton } from '@/components/submit-button'
+import { AddDisclosure, DisclosureRow, HintMore } from '@/components/ui/disclosure'
+import { Field, Input, formStyles } from '@/components/ui/field'
+import { Page, PageHeader, Section } from '@/components/ui/page'
+import { Card, Empty, List, RowText } from '@/components/ui/surface'
 import {
   archiveExercise,
   createExerciseOn,
@@ -18,8 +21,6 @@ import { LeadInField } from '@/components/lead-in-field'
 import { muscleTitle } from '@/lib/muscles'
 
 const SETUP_FIELDS = ['сиденье', 'спинка', 'хват', 'упор'] as const
-const field =
-  'w-full rounded-xl border border-black/15 bg-transparent px-3 py-2.5 text-base dark:border-white/20'
 
 export default async function EquipmentPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
@@ -37,165 +38,146 @@ export default async function EquipmentPage({ params }: { params: Promise<{ id: 
   const settings = data.setup?.settings ?? {}
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col gap-6 p-5">
-      <Link
-        href={data.inGyms[0] ? `/gyms/${data.inGyms[0].id}` : '/gyms'}
-        className="-ml-2 self-start rounded-full px-2 py-1.5 text-sm opacity-60 transition duration-75 active:scale-95"
-      >
-        ← {data.inGyms[0]?.name ?? 'Залы'}
-      </Link>
-
-      <header>
-        <h1 className="text-2xl font-semibold leading-tight tracking-tight">
-          {data.model.name}
-        </h1>
-        <p className="mt-1 text-xs opacity-45">
-          {data.inGyms.length > 0
+    <Page nav="/gyms">
+      <PageHeader
+        back={
+          data.inGyms[0]
+            ? { href: `/gyms/${data.inGyms[0].id}`, label: data.inGyms[0].name }
+            : { href: '/gyms', label: 'Залы' }
+        }
+        title={data.model.name}
+        description={
+          data.inGyms.length > 0
             ? `Стоит в: ${data.inGyms.map((g) => g.name).join(', ')}`
-            : 'Ни в одном зале не отмечен'}
-        </p>
-      </header>
+            : 'Ни в одном зале не отмечен'
+        }
+      />
 
-      <section>
-        <h2 className="mb-2 text-xs uppercase tracking-wide opacity-40">Сетка весов</h2>
-        <p className="mb-3 text-xs opacity-45">
-          По ней движок решает, какой вес вообще можно назвать, и из неё же строится барабан
-          выбора. Пустое поле означает «не знаю» и оставляет ручной ввод.
-        </p>
-        <EquipmentForm
-          types={types}
-          key={data.model.updatedAt.toISOString()}
-          action={updateEquipment}
-          model={data.model}
-          submitLabel="Сохранить тренажёр"
-        />
-      </section>
+      {/* Первыми — настройки: сюда приходят из тренировки, чтобы их выставить. */}
+      <Section
+        title="Настройки под тебя"
+        description="То, что ты каждый раз выставляешь на глаз. Неверная высота сиденья — это не неудобство, а плечо."
+      >
+        <Card>
+          {/* key — чтобы поля подхватили сохранённое: см. комментарий в item-card. */}
+          <form
+            key={data.setup?.updatedAt.toISOString() ?? 'new'}
+            action={saveSetup}
+            className={formStyles}
+          >
+            <input type="hidden" name="modelId" value={data.model.id} />
+            <div className="grid grid-cols-2 gap-3">
+              {SETUP_FIELDS.map((key) => (
+                <Field
+                  key={key}
+                  label={<span className="block first-letter:uppercase">{key}</span>}
+                >
+                  <Input name={key} defaultValue={settings[key] ?? ''} />
+                </Field>
+              ))}
+            </div>
+            <Field label="Что ещё стоит помнить">
+              <Input name="note" defaultValue={data.setup?.note ?? ''} />
+            </Field>
+            <SubmitButton>Сохранить настройки</SubmitButton>
+          </form>
+        </Card>
+      </Section>
 
-      <section>
-        <h2 className="mb-2 text-xs uppercase tracking-wide opacity-40">Настройки под тебя</h2>
-        <p className="mb-3 text-xs opacity-45">
-          То, что ты каждый раз выставляешь на глаз. Неверная высота сиденья — это не
-          неудобство, а плечо.
-        </p>
-        {/* key — чтобы поля подхватили сохранённое: см. комментарий в item-card. */}
-        <form
-          key={data.setup?.updatedAt.toISOString() ?? 'new'}
-          action={saveSetup}
-          className="flex flex-col gap-3"
-        >
-          <input type="hidden" name="modelId" value={data.model.id} />
-          <div className="grid grid-cols-2 gap-3">
-            {SETUP_FIELDS.map((key) => (
-              <label key={key} className="flex flex-col gap-1">
-                <span className="text-xs opacity-55">{key}</span>
-                <input name={key} defaultValue={settings[key] ?? ''} className={field} />
-              </label>
-            ))}
-          </div>
-          <input
-            name="note"
-            placeholder="Что ещё стоит помнить"
-            defaultValue={data.setup?.note ?? ''}
-            className={field}
+      <Section
+        title="Сетка весов"
+        description="Какие веса на этой железке вообще бывают. Не знаешь — оставь пустым, вес будешь вводить руками."
+      >
+        <Card>
+          <EquipmentForm
+            types={types}
+            key={data.model.updatedAt.toISOString()}
+            action={updateEquipment}
+            model={data.model}
+            submitLabel="Сохранить тренажёр"
           />
-          <SubmitButton className="rounded-xl border border-black/15 py-3 text-sm dark:border-white/20">
-            Сохранить настройки
-          </SubmitButton>
-        </form>
-      </section>
+        </Card>
+      </Section>
 
-      <section>
-        <h2 className="mb-2 text-xs uppercase tracking-wide opacity-40">Упражнения</h2>
-        <p className="mb-2 text-xs opacity-45">
+      <Section title="Упражнения">
+        <HintMore label="Почему у каждого своя история">
           Прогрессия висит на упражнении, а не на железке: на одних и тех же гантелях жим под
           45° и бицепс — разные веса, и смешивать их истории нельзя. Целевые повторы тоже здесь:
           «тяга гантелей — двенадцать» верно в любом плане и в любом зале.
-        </p>
+        </HintMore>
 
-        <div className="mb-3 flex flex-col gap-1">
-          {data.exercises.length === 0 && <p className="text-sm opacity-50">Пока ни одного.</p>}
-          {data.exercises.map((e) => (
-            <details
-              key={e.id}
-              className="rounded-xl border border-black/10 px-3 py-2 dark:border-white/15"
-            >
-              <summary className="cursor-pointer">
-                <span className="text-sm">{e.name}</span>
-                <span className="ml-2 text-xs opacity-40">
-                  {muscleTitle(e.muscleGroup)} · {e.targetReps} повт
-                </span>
-              </summary>
-
-              <form
-                key={`${e.name}-${e.muscleGroup}-${e.targetReps}-${e.leadKg}-${e.leadPercents}`}
-                action={updateExercise}
-                className="mt-2 flex flex-col gap-2"
-              >
-                <input type="hidden" name="exerciseId" value={e.id} />
-                <input type="hidden" name="modelId" value={data.model.id} />
-                <label className="flex flex-col gap-1">
-                  <span className="text-xs opacity-55">Название</span>
-                  <input name="name" required defaultValue={e.name} className={field} />
-                </label>
-                <MuscleSelect counts={counts} defaultValue={e.muscleGroup} className={field} />
-                <label className="flex flex-col gap-1">
-                  <span className="text-xs opacity-55">Целевые повторы</span>
-                  <input
-                    name="targetReps"
-                    inputMode="numeric"
-                    defaultValue={e.targetReps}
-                    className={field}
+        {data.exercises.length === 0 ? (
+          <Empty>Пока ни одного.</Empty>
+        ) : (
+          <List>
+            {data.exercises.map((e) => (
+              <DisclosureRow
+                key={e.id}
+                summary={
+                  <RowText
+                    title={e.name}
+                    subtitle={`${muscleTitle(e.muscleGroup)}, ${e.targetReps} повт`}
                   />
-                </label>
-                <LeadInField item={e} className={field} />
-                <SubmitButton className="rounded-xl border border-black/15 py-2.5 text-sm dark:border-white/20">
-                  Сохранить
-                </SubmitButton>
-              </form>
+                }
+              >
+                <form
+                  key={`${e.name}-${e.muscleGroup}-${e.targetReps}-${e.leadKg}-${e.leadPercents}`}
+                  action={updateExercise}
+                  className={formStyles}
+                >
+                  <input type="hidden" name="exerciseId" value={e.id} />
+                  <input type="hidden" name="modelId" value={data.model.id} />
+                  <Field label="Название">
+                    <Input name="name" required defaultValue={e.name} />
+                  </Field>
+                  <MuscleSelect counts={counts} defaultValue={e.muscleGroup} />
+                  <Field label="Целевые повторы">
+                    <Input name="targetReps" inputMode="numeric" defaultValue={e.targetReps} />
+                  </Field>
+                  <LeadInField item={e} />
+                  <SubmitButton>Сохранить</SubmitButton>
+                </form>
 
-              <form action={archiveExercise} className="mt-1 text-right">
-                <input type="hidden" name="exerciseId" value={e.id} />
-                <input type="hidden" name="modelId" value={data.model.id} />
-                <SubmitButton className="px-2 py-1 text-xs opacity-35 hover:opacity-100">
-                  Убрать упражнение
-                </SubmitButton>
-              </form>
-            </details>
-          ))}
-        </div>
+                <form action={archiveExercise} className="mt-2 text-center">
+                  <input type="hidden" name="exerciseId" value={e.id} />
+                  <input type="hidden" name="modelId" value={data.model.id} />
+                  <SubmitButton variant="danger" size="sm">
+                    Убрать упражнение
+                  </SubmitButton>
+                </form>
+              </DisclosureRow>
+            ))}
+          </List>
+        )}
 
-        <details className="rounded-2xl border border-dashed border-black/15 px-4 py-3 dark:border-white/20">
-          <summary className="cursor-pointer text-sm opacity-60">Новое упражнение</summary>
-          <form action={createExerciseOn} className="mt-3 flex flex-col gap-2">
+        <AddDisclosure label="Новое упражнение">
+          <form action={createExerciseOn} className={formStyles}>
             <input type="hidden" name="modelId" value={data.model.id} />
-            <input name="name" required placeholder="Название" className={field} />
-            <MuscleSelect counts={counts} className={field} />
-            <input
-              name="targetReps"
-              inputMode="numeric"
-              placeholder="Повторы, обычно 12"
-              className={field}
-            />
-            <LeadInField className={field} />
-            <SubmitButton className="rounded-xl bg-black py-3 text-sm font-medium text-white dark:bg-white dark:text-black">
-              Создать
-            </SubmitButton>
+            <Field label="Название">
+              <Input name="name" required />
+            </Field>
+            <MuscleSelect counts={counts} />
+            <Field label="Целевые повторы">
+              <Input name="targetReps" inputMode="numeric" placeholder="Обычно 12" />
+            </Field>
+            <LeadInField />
+            <SubmitButton>Создать</SubmitButton>
           </form>
-        </details>
-      </section>
+        </AddDisclosure>
+      </Section>
 
-      <section>
-        <h2 className="mb-2 text-xs uppercase tracking-wide opacity-40">Фото</h2>
-        <p className="mb-3 text-xs opacity-45">
-          Не для красоты: это способ узнать в новом зале, что тренажёр тот же самый. Без
-          узнавания не работает перенос истории между залами.
-        </p>
-        <PhotoUpload
-          modelId={data.model.id}
-          kind={data.type.kind}
-          currentUrl={data.model.hasPhoto ? photoUrl(data.model) : null}
-        />
-      </section>
-    </main>
+      <Section
+        title="Фото"
+        description="Чтобы узнать в новом зале, что тренажёр тот же самый: без этого история между залами не переносится."
+      >
+        <Card>
+          <PhotoUpload
+            modelId={data.model.id}
+            kind={data.type.kind}
+            currentUrl={data.model.hasPhoto ? photoUrl(data.model) : null}
+          />
+        </Card>
+      </Section>
+    </Page>
   )
 }

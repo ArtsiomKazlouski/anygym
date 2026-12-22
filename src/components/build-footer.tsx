@@ -10,14 +10,12 @@
  */
 export function BuildFooter({ version }: { version: string }) {
   return (
-    <footer className="mt-auto pt-8 text-center text-xs opacity-30">
-      <button
-        type="button"
-        onClick={() => window.location.reload()}
-        className="underline-offset-4 transition duration-75 hover:underline active:scale-95"
-      >
-        сборка {version} · обновить
-      </button>
-    </footer>
+    <button
+      type="button"
+      onClick={() => window.location.reload()}
+      className="min-h-11 px-3 text-caption text-muted transition duration-75 active:scale-95"
+    >
+      Сборка {version}, обновить
+    </button>
   )
 }

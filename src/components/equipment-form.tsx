@@ -1,29 +1,10 @@
 import { SubmitButton } from '@/components/submit-button'
+import { HintMore } from '@/components/ui/disclosure'
+import { Field, Input, Select, formStyles } from '@/components/ui/field'
 import { formatLadder } from '@/lib/equipment/ladder'
 import type { equipmentModels } from '@/db/schema'
 
 type Model = Omit<typeof equipmentModels.$inferSelect, 'photo' | 'photoMime'>
-
-const field =
-  'w-full rounded-xl border border-black/15 bg-transparent px-3 py-2.5 text-base dark:border-white/20'
-
-function Labelled({
-  label,
-  hint,
-  children,
-}: {
-  label: string
-  hint?: string
-  children: React.ReactNode
-}) {
-  return (
-    <label className="flex flex-col gap-1">
-      <span className="text-xs opacity-55">{label}</span>
-      {children}
-      {hint && <span className="text-xs opacity-40">{hint}</span>}
-    </label>
-  )
-}
 
 /**
  * Карточка железки. Одна форма на создание и на правку — поля те же.
@@ -47,109 +28,71 @@ export function EquipmentForm({
   submitLabel: string
 }) {
   return (
-    <form action={action} className="flex flex-col gap-3">
+    <form action={action} className={formStyles}>
       {model && <input type="hidden" name="modelId" value={model.id} />}
       {gymId && <input type="hidden" name="gymId" value={gymId} />}
 
-      <Labelled label="Название" hint="Как ты его узнаёшь: «жим от груди Technogym, синий»">
-        <input name="name" required defaultValue={model?.name ?? ''} className={field} />
-      </Labelled>
+      <Field label="Название" hint="Как ты его узнаёшь: «жим от груди Technogym, синий»">
+        <Input name="name" required defaultValue={model?.name ?? ''} />
+      </Field>
 
-      <div className="grid grid-cols-2 gap-3">
-        <Labelled label="Тип тренажёра" hint="один список на все залы">
-          <select
-            name="typeId"
-            required
-            defaultValue={model?.typeId ?? types[0]?.id ?? ''}
-            className={field}
-          >
-            {types.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </select>
-        </Labelled>
-        <Labelled label="Единицы">
-          <select name="units" defaultValue={model?.units ?? 'kg'} className={field}>
+      <Field label="Тип тренажёра" hint="Один список на все залы">
+        <Select name="typeId" required defaultValue={model?.typeId ?? types[0]?.id ?? ''}>
+          {types.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.name}
+            </option>
+          ))}
+        </Select>
+      </Field>
+
+      <div className="grid grid-cols-2 gap-x-3 gap-y-4">
+        <Field label="Единицы">
+          <Select name="units" defaultValue={model?.units ?? 'kg'}>
             <option value="kg">кг</option>
             <option value="lb">фунты</option>
-          </select>
-        </Labelled>
+          </Select>
+        </Field>
+        <Field label="Гриф">
+          <Input name="barWeight" inputMode="decimal" defaultValue={model?.barWeight ?? ''} />
+        </Field>
+        <Field label="Шаг" hint="Насколько меняется вес за ступень">
+          <Input name="step" inputMode="decimal" defaultValue={model?.step ?? ''} />
+        </Field>
+        <Field label="Шаг подводящих" hint="Пусто — как обычный">
+          <Input name="rampStep" inputMode="decimal" defaultValue={model?.rampStep ?? ''} />
+        </Field>
+        <Field label="Минимум" hint="0 — без отягощения">
+          <Input name="minWeight" inputMode="decimal" defaultValue={model?.minWeight ?? ''} />
+        </Field>
+        <Field label="Максимум">
+          <Input name="maxWeight" inputMode="decimal" defaultValue={model?.maxWeight ?? ''} />
+        </Field>
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
-        <Labelled label="Шаг" hint="на сколько меняется вес за ступень">
-          <input
-            name="step"
-            inputMode="decimal"
-            defaultValue={model?.step ?? ''}
-            className={field}
-          />
-        </Labelled>
-        <Labelled label="Шаг подводящих" hint="пусто — как обычный">
-          <input
-            name="rampStep"
-            inputMode="decimal"
-            defaultValue={model?.rampStep ?? ''}
-            className={field}
-          />
-        </Labelled>
-      </div>
-
-      <div className="grid grid-cols-3 gap-3">
-        <Labelled label="Минимум" hint="0 — без отягощения">
-          <input
-            name="minWeight"
-            inputMode="decimal"
-            defaultValue={model?.minWeight ?? ''}
-            className={field}
-          />
-        </Labelled>
-        <Labelled label="Максимум">
-          <input
-            name="maxWeight"
-            inputMode="decimal"
-            defaultValue={model?.maxWeight ?? ''}
-            className={field}
-          />
-        </Labelled>
-        <Labelled label="Гриф">
-          <input
-            name="barWeight"
-            inputMode="decimal"
-            defaultValue={model?.barWeight ?? ''}
-            className={field}
-          />
-        </Labelled>
-      </div>
-
-      <Labelled
+      <Field
         label="Ряд весов"
         hint="Для гантелей. Короткой записью: «1-10, 12-40 через 2». Заполнено — шаг и границы не нужны"
       >
-        <input
+        <Input
           name="ladder"
           defaultValue={formatLadder(model?.ladder)}
           placeholder="1-10, 12-40 через 2"
-          className={field}
         />
-      </Labelled>
+      </Field>
 
-      <p className="text-xs opacity-40">
-        Турник и брусья: если иногда вешаешь блины — выбирай «Блины», минимум 0 и шаг равный
-        самому лёгкому блину. Ноль будет означать работу со своим весом, остальное — добавку.
-        «Свой вес» ставь, только если отягощение не используешь никогда: сетки весов у него нет,
-        и расти можно лишь в повторах.
-      </p>
+      <HintMore label="Турник и брусья">
+        Если иногда вешаешь блины — выбирай «Блины», минимум 0 и шаг равный самому лёгкому
+        блину. Ноль будет означать работу со своим весом, остальное — добавку. «Свой вес» ставь,
+        только если отягощение не используешь никогда: сетки весов у него нет, и расти можно
+        лишь в повторах.
+      </HintMore>
 
-      <Labelled label="Заметка">
-        <input name="notes" defaultValue={model?.notes ?? ''} className={field} />
-      </Labelled>
+      <Field label="Заметка">
+        <Input name="notes" defaultValue={model?.notes ?? ''} />
+      </Field>
 
-      <SubmitButton className="rounded-2xl bg-black py-3.5 text-base font-medium text-white dark:bg-white dark:text-black">
-        {submitLabel}
-      </SubmitButton>
+      <SubmitButton>{submitLabel}</SubmitButton>
     </form>
   )
 }

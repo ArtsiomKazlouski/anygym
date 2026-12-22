@@ -1,3 +1,5 @@
+import { HintMore } from '@/components/ui/disclosure'
+import { Field, Select } from '@/components/ui/field'
 import { MUSCLES } from '@/lib/muscles'
 
 /**
@@ -13,41 +15,35 @@ import { MUSCLES } from '@/lib/muscles'
 export function MuscleSelect({
   counts,
   defaultValue,
-  className,
 }: {
   counts: Map<string, number>
   defaultValue?: string
-  className: string
 }) {
   return (
-    <label className="flex flex-col gap-1">
-      <span className="text-xs opacity-55">Какая мышца главная</span>
-      <select
-        name="muscleGroup"
-        required
-        defaultValue={defaultValue ?? ''}
-        className={className}
-      >
-        {defaultValue == null && (
-          <option value="" disabled>
-            выбери группу
-          </option>
-        )}
-        {MUSCLES.map((m) => {
-          const n = counts.get(m.code) ?? 0
-          return (
-            <option key={m.code} value={m.code}>
-              {m.title}
-              {n > 0 ? ` · уже ${n}` : ''}
+    <div className="flex flex-col gap-1.5">
+      <Field label="Главная мышца">
+        <Select name="muscleGroup" required defaultValue={defaultValue ?? ''}>
+          {defaultValue == null && (
+            <option value="" disabled>
+              Выбери группу
             </option>
-          )
-        })}
-      </select>
-      <span className="text-xs opacity-40">
-        Одна, главная: жим лёжа грузит и трицепс, но считать его дважды значит удвоить объём. От
-        группы работает откат веса после перерыва — если грудь не работала три недели, вес
-        снизится на всей груди.
-      </span>
-    </label>
+          )}
+          {MUSCLES.map((m) => {
+            const n = counts.get(m.code) ?? 0
+            return (
+              <option key={m.code} value={m.code}>
+                {m.title}
+                {n > 0 ? ` · уже ${n}` : ''}
+              </option>
+            )
+          })}
+        </Select>
+      </Field>
+      <HintMore label="Почему только одна">
+        Жим лёжа грузит и трицепс, но считать его дважды значит удвоить объём. От группы
+        работает откат веса после перерыва — если грудь не работала три недели, вес снизится на
+        всей груди.
+      </HintMore>
+    </div>
   )
 }

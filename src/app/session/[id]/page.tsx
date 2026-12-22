@@ -2,8 +2,10 @@ import { redirect } from 'next/navigation'
 import { auth } from '@/auth'
 import { AddExercise } from '@/components/add-exercise'
 import { DeleteSession } from '@/components/delete-session'
-import { ItemCard } from '@/components/item-card'
+import { CurrentItem, ItemRow } from '@/components/item-card'
 import { SessionHeader } from '@/components/session-header'
+import { Page } from '@/components/ui/page'
+import { List } from '@/components/ui/surface'
 import { exercisesPerMuscle } from '@/lib/equipment/queries'
 import {
   exercisesInGym,
@@ -77,24 +79,46 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
     }),
   )
 
-  return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col gap-4 p-4 pb-24">
-      <SessionHeader session={data.session} />
-      {cards.map((c) => (
-        <ItemCard key={c.row.item.id} {...c} />
-      ))}
+  // Текущее упражнение — карточка, остальные — списки до и после неё:
+  // порядок плана виден, а рамка на экране одна.
+  const at = cards.findIndex((c) => c.isCurrent)
+  const current = at === -1 ? null : cards[at]
+  const before = at === -1 ? cards : cards.slice(0, at)
+  const after = at === -1 ? [] : cards.slice(at + 1)
 
-      <AddExercise
-        sessionId={data.session.id}
-        exercises={addable}
-        types={types}
-        muscleCounts={muscleCounts}
-      />
+  return (
+    <Page>
+      <SessionHeader session={data.session} />
+
+      <div className="flex flex-col gap-3">
+        {before.length > 0 && (
+          <List>
+            {before.map((c) => (
+              <ItemRow key={c.row.item.id} row={c.row} logged={c.logged} />
+            ))}
+          </List>
+        )}
+        {current && <CurrentItem key={current.row.item.id} {...current} />}
+        {after.length > 0 && (
+          <List>
+            {after.map((c) => (
+              <ItemRow key={c.row.item.id} row={c.row} logged={c.logged} />
+            ))}
+          </List>
+        )}
+
+        <AddExercise
+          sessionId={data.session.id}
+          exercises={addable}
+          types={types}
+          muscleCounts={muscleCounts}
+        />
+      </div>
 
       <DeleteSession
         sessionId={data.session.id}
         summary={`${new Intl.DateTimeFormat('ru', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).format(data.session.startedAt)}, подходов ${[...data.logsByItem.values()].flat().length}`}
       />
-    </main>
+    </Page>
   )
 }

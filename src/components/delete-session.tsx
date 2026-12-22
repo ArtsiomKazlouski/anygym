@@ -21,10 +21,10 @@ export function DeleteSession({ sessionId, summary }: { sessionId: string; summa
           event.preventDefault()
         }
       }}
-      className="pt-6 text-center"
+      className="text-center"
     >
       <input type="hidden" name="sessionId" value={sessionId} />
-      <SubmitButton className="text-xs text-red-600/70 hover:text-red-600 dark:text-red-400/70 dark:hover:text-red-400">
+      <SubmitButton variant="danger" size="sm">
         Удалить тренировку
       </SubmitButton>
     </form>

@@ -1,4 +1,6 @@
 import Link from 'next/link'
+import { Icon } from '@/components/ui/icon'
+import { ListLink } from '@/components/ui/surface'
 
 type Row = {
   id: string
@@ -24,47 +26,63 @@ function plural(n: number, one: string, few: string, many: string) {
   return many
 }
 
-export function SessionRow({ row, primary }: { row: Row; primary?: boolean }) {
-  const live = row.endedAt == null
-  const sets = `${row.sets} ${plural(row.sets, 'подход', 'подхода', 'подходов')}`
-  const where = [row.gymName, row.templateName].filter(Boolean).join(' · ')
-  const meta = [where, sets].join(' · ')
+function setsLabel(row: Row) {
+  return `${row.sets} ${plural(row.sets, 'подход', 'подхода', 'подходов')}`
+}
 
-  if (primary) {
-    return (
-      <Link
-        href={`/session/${row.id}`}
-        className={
-          'block rounded-2xl px-5 py-4 text-white transition duration-75 active:scale-[0.97] active:brightness-110 dark:text-black ' +
-          (live ? 'bg-emerald-600 dark:bg-emerald-500' : 'bg-black dark:bg-white')
-        }
-      >
-        <div className="text-base font-medium">
-          {live ? 'Продолжить тренировку' : 'Последняя тренировка'}
-        </div>
-        <div className="mt-0.5 text-xs opacity-70">
-          {dayFormat.format(row.startedAt)} · {meta}
-        </div>
-      </Link>
-    )
-  }
+/**
+ * Последняя тренировка. Идущая залита цветом: вернуться в неё — то, ради чего
+ * приложение открывают посреди зала. Законченная — обычная карточка.
+ */
+export function LatestSession({ row }: { row: Row }) {
+  const live = row.endedAt == null
+  const where = [row.gymName, row.templateName].filter(Boolean).join(', ')
 
   return (
     <Link
       href={`/session/${row.id}`}
-      className="flex items-baseline justify-between gap-3 rounded-xl px-2 py-2 transition duration-75 hover:bg-black/5 active:scale-[0.97] active:bg-black/10 dark:hover:bg-white/10 dark:active:bg-white/15"
+      className={
+        'flex items-center gap-3 rounded-card p-4 transition duration-75 active:scale-[0.98] ' +
+        (live
+          ? 'bg-accent text-on-accent active:bg-accent-strong'
+          : 'bg-surface active:bg-sunken')
+      }
     >
-      <span className="shrink-0 text-sm tabular-nums">{dayFormat.format(row.startedAt)}</span>
-      {/* Зал и план обрезаются, число подходов — нет: названия повторяются
-          из строки в строку, а объём это то единственное, ради чего в список
-          и смотрят. Раньше truncate срезал именно его. */}
-      <span className="min-w-0 flex-1 truncate text-right text-xs opacity-50">
-        {live && (
-          <span className="text-emerald-600 dark:text-emerald-400">не завершена · </span>
-        )}
-        {where}
+      <span className="min-w-0 flex-1">
+        <span className="block text-title font-semibold">
+          {live ? 'Продолжить тренировку' : 'Последняя тренировка'}
+        </span>
+        <span className={'block text-caption ' + (live ? '' : 'text-muted')}>{where}</span>
+        <span className={'block text-caption tabular-nums ' + (live ? '' : 'text-muted')}>
+          {dayFormat.format(row.startedAt)}, {setsLabel(row)}
+        </span>
       </span>
-      <span className="shrink-0 text-xs tabular-nums opacity-50">{sets}</span>
+      <Icon name="chevron" />
     </Link>
+  )
+}
+
+/**
+ * Дата, под ней место, справа объём. В одну строку это не помещалось:
+ * название зала обрезалось на первом же слове.
+ */
+export function SessionRow({ row }: { row: Row }) {
+  const where = [row.gymName, row.templateName].filter(Boolean).join(', ')
+
+  return (
+    <ListLink
+      href={`/session/${row.id}`}
+      title={<span className="tabular-nums">{dayFormat.format(row.startedAt)}</span>}
+      subtitle={
+        row.endedAt == null ? (
+          <>
+            <span className="font-medium text-warning">Не завершена</span>, {where}
+          </>
+        ) : (
+          where
+        )
+      }
+      value={setsLabel(row)}
+    />
   )
 }

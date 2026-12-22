@@ -3,6 +3,7 @@
 import { useEffect } from 'react'
 import { useFormStatus } from 'react-dom'
 import { useActivity } from '@/components/activity'
+import { buttonStyles, type ButtonSize, type ButtonVariant } from '@/components/ui/button'
 
 /**
  * Кнопка отправки с откликом на касание и состоянием «работаю».
@@ -22,7 +23,7 @@ import { useActivity } from '@/components/activity'
  *
  * Кнопке остаётся сказать одно: нажали именно её. Поэтому зелёная обводка,
  * а не заливка. Заливка была ошибкой: кнопки здесь очень разной формы —
- * чёрная во всю ширину, тонкая обводка, строка из голого текста, — и сплошной
+ * заливка во всю ширину, тонкая обводка, строка из голого текста, — и сплошной
  * зелёный превращал свёрнутую карточку упражнения, у которой кнопка это вся
  * строка целиком, в зелёный кирпич. Обводка ложится на любую форму.
  *
@@ -32,12 +33,13 @@ import { useActivity } from '@/components/activity'
  */
 export function SubmitButton({
   children,
+  variant = 'primary',
+  size = 'md',
   className = '',
-  busyClassName = '',
   name,
   value,
   ...rest
-}: React.ComponentProps<'button'> & { busyClassName?: string }) {
+}: React.ComponentProps<'button'> & { variant?: ButtonVariant; size?: ButtonSize }) {
   const { pending, data } = useFormStatus()
   const isThisOne = !name || value == null || data?.get(name) === String(value)
   const busy = pending && isThisOne
@@ -60,12 +62,18 @@ export function SubmitButton({
       disabled={pending || rest.disabled}
       data-busy={busy || undefined}
       className={[
+        buttonStyles({ variant, size }),
         className,
-        'relative transition duration-75 active:scale-[0.97]',
+        'relative transition duration-75',
+        // Строка во всю ширину от вжатия дёргает весь список — ей хватает фона.
+        variant === 'bare' ? '' : 'active:scale-[0.97]',
+        // Недоступная сама по себе, а не на время запроса.
+        rest.disabled ? 'opacity-40' : '',
         // Форма занята, но нажали не эту кнопку — гасим, чтобы было видно,
         // что запрос уже ушёл.
-        pending && !busy ? 'opacity-35' : '',
-        busy ? `ring-2 ring-emerald-500 ${busyClassName}` : '',
+        pending && !busy ? 'opacity-40' : '',
+        // Внутрь, а не наружу: строку списка обрезает карточка.
+        busy ? 'ring-2 ring-success ring-inset' : '',
       ]
         .filter(Boolean)
         .join(' ')}

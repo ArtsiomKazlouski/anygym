@@ -1,29 +1,147 @@
 @import 'tailwindcss';
 
+/*
+ * Дизайн-система anygym. Правила применения — docs/design-system.md.
+ *
+ * Палитра взята из зала: цвета соревновательных дисков. Синий — двадцатка,
+ * он же действие. Зелёный — сделано, жёлтый — внимание, красный — боль
+ * и удаление. Всё остальное — холодный серый.
+ *
+ * Тёмная тема меняет значения здесь, и только здесь: в разметке нет ни одного
+ * dark:. Второстепенный текст — отдельный цвет, а не прозрачность: opacity
+ * поверх разных подложек давала каждый раз новый серый, местами нечитаемый.
+ */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+  color-scheme: light dark;
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --canvas: #eff2f6;
+  --surface: #ffffff;
+  --sunken: #e8edf3;
+  --line: #dce2ea;
+  --line-strong: #b7c1ce;
+  --ink: #16202c;
+  --muted: #546172;
+
+  --accent: #1d52c1;
+  --accent-strong: #17429c;
+  --accent-soft: #e6edfb;
+  --on-accent: #ffffff;
+
+  --success: #1b7544;
+  --success-soft: #e1f2e8;
+  --warning: #7d5200;
+  --warning-soft: #fbf0d2;
+  --danger: #b92d28;
+  --danger-soft: #fbe9e7;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    --canvas: #0f141b;
+    --surface: #19212b;
+    --sunken: #242e3a;
+    --line: #2b3644;
+    --line-strong: #4a586b;
+    --ink: #e8edf3;
+    --muted: #9facbc;
+
+    --accent: #7da7ff;
+    --accent-strong: #9bbbff;
+    --accent-soft: #1e2d4a;
+    --on-accent: #0b1630;
+
+    --success: #5cc98b;
+    --success-soft: #18352a;
+    --warning: #e6bc5c;
+    --warning-soft: #352c17;
+    --danger: #ff8f87;
+    --danger-soft: #3d2123;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  /* Шаблон create-next-app подключал Geist и тут же перебивал его на Arial. */
-  font-family: var(--font-sans), system-ui, sans-serif;
+/*
+ * Стандартные цвета, кегли и радиусы Tailwind выключены намеренно: bg-black,
+ * text-xs и rounded-2xl просто не сработают. Иначе система держалась бы
+ * на честном слове и расползлась бы за месяц.
+ */
+@theme {
+  --color-*: initial;
+  --text-*: initial;
+  --radius-*: initial;
+
+  /* Подписи и пояснения. Мельче в приложении ничего нет. */
+  --text-caption: 0.8125rem;
+  --text-caption--line-height: 1.125rem;
+  /* Основной текст, строки списков. */
+  --text-body: 0.9375rem;
+  --text-body--line-height: 1.375rem;
+  /* Поля и кнопки: меньше 16px iOS увеличивает экран при фокусе. */
+  --text-control: 1rem;
+  --text-control--line-height: 1.5rem;
+  /* Заголовок раздела. */
+  --text-title: 1.125rem;
+  --text-title--line-height: 1.5rem;
+  /* Заголовок экрана — один на экран. */
+  --text-headline: 1.625rem;
+  --text-headline--line-height: 2rem;
+  /* Вес и повторы: читаются с вытянутой руки. */
+  --text-figure: 2.125rem;
+  --text-figure--line-height: 2.5rem;
+
+  /* Плашка внутри строки, кнопка и поле, карточка. */
+  --radius-chip: 0.5rem;
+  --radius-control: 0.75rem;
+  --radius-card: 1rem;
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-sunken: var(--sunken);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
+  --color-accent-soft: var(--accent-soft);
+  --color-on-accent: var(--on-accent);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --font-sans: var(--font-golos);
+}
+
+@layer base {
+  body {
+    background: var(--canvas);
+    color: var(--ink);
+    font-family: var(--font-sans), system-ui, sans-serif;
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  ::placeholder {
+    color: var(--muted);
+    opacity: 1;
+  }
+
+  /* Треугольник браузера заменён шевроном — см. ui/disclosure. */
+  summary {
+    cursor: pointer;
+    list-style: none;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
 }
 
 /*
@@ -34,6 +152,7 @@ body {
  */
 button,
 select,
+summary,
 a[href] {
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;

@@ -83,7 +83,7 @@ function ActivityBar({ busy, done }: { busy: boolean; done: boolean }) {
       style={{ top: 'env(safe-area-inset-top, 0px)' }}
     >
       <div
-        className={'h-full bg-emerald-500 ' + (busy ? 'anygym-running' : 'anygym-done w-full')}
+        className={'h-full bg-success ' + (busy ? 'anygym-running' : 'anygym-done w-full')}
       />
     </div>
   )

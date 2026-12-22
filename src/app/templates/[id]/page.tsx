@@ -2,6 +2,11 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { auth } from '@/auth'
 import { SubmitButton } from '@/components/submit-button'
+import { AddDisclosure, DisclosureRow } from '@/components/ui/disclosure'
+import { Field, Input, formStyles } from '@/components/ui/field'
+import { Icon } from '@/components/ui/icon'
+import { Page, PageHeader, Section } from '@/components/ui/page'
+import { Empty, List } from '@/components/ui/surface'
 import { TemplateItemForm } from '@/components/template-item-form'
 import {
   addTemplateItem,
@@ -14,10 +19,6 @@ import {
 import { templateWithItems } from '@/lib/templates/queries'
 import { MUSCLES, muscleTitle } from '@/lib/muscles'
 import { leadToInput } from '@/lib/templates/parse'
-
-const field =
-  'w-full rounded-xl border border-black/15 bg-transparent px-3 py-2.5 text-base dark:border-white/20'
-const chip = 'rounded-full px-2.5 py-1 text-xs opacity-45 hover:opacity-100'
 
 export default async function TemplatePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
@@ -39,104 +40,107 @@ export default async function TemplatePage({ params }: { params: Promise<{ id: s
   const volume = MUSCLES.filter((m) => perMuscle.has(m.code))
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col gap-5 p-5">
-      <Link
-        href="/templates"
-        className="-ml-2 self-start rounded-full px-2 py-1.5 text-sm opacity-60 transition duration-75 active:scale-95"
-      >
-        ← Планы
-      </Link>
-
-      <form action={renameTemplate} className="flex gap-2">
-        <input type="hidden" name="templateId" value={data.template.id} />
-        <input name="name" defaultValue={data.template.name} className={field} />
-        <SubmitButton className="shrink-0 rounded-xl border border-black/15 px-4 text-sm dark:border-white/20">
-          Имя
-        </SubmitButton>
-      </form>
+    <Page nav="/templates">
+      <PageHeader back={{ href: '/templates', label: 'Планы' }} title={data.template.name} />
 
       {volume.length > 0 && (
-        <p className="-mt-2 text-xs opacity-50">
-          Рабочих подходов:{' '}
-          {volume.map((m, i) => (
-            <span key={m.code}>
-              {i > 0 && ' · '}
-              {m.title} {perMuscle.get(m.code)}
-            </span>
-          ))}
-        </p>
+        <Section title="Рабочих подходов на мышцу">
+          <ul className="flex flex-wrap gap-2">
+            {volume.map((m) => (
+              <li key={m.code} className="rounded-chip bg-surface px-2.5 py-1.5 text-body">
+                {m.title}{' '}
+                <span className="font-semibold tabular-nums">{perMuscle.get(m.code)}</span>
+              </li>
+            ))}
+          </ul>
+        </Section>
       )}
 
-      <section className="flex flex-col gap-2">
-        {data.items.length === 0 && (
-          <p className="text-sm opacity-50">Пунктов пока нет — добавь первое упражнение.</p>
+      <Section title="Упражнения">
+        {data.items.length === 0 ? (
+          <Empty>Пунктов пока нет — добавь первое упражнение.</Empty>
+        ) : (
+          <List>
+            {data.items.map(({ item, exercise }, index) => {
+              // Вес подводки, а не только её длина: «подводка 2» не отвечает
+              // на вопрос, который к плану задают, — что вешать.
+              const lead = leadToInput(exercise)
+              const unit = exercise.leadPercents?.length ? ' %' : ''
+
+              return (
+                <DisclosureRow
+                  key={item.id}
+                  summary={
+                    <>
+                      <span className="w-5 shrink-0 self-start text-body text-muted tabular-nums">
+                        {index + 1}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-body font-medium text-pretty">
+                          {exercise.name}
+                        </span>
+                        <span className="block text-caption text-muted">
+                          {muscleTitle(exercise.muscleGroup)}
+                          {lead && `, подводка ${lead}${unit}`}
+                        </span>
+                      </span>
+                      <span className="shrink-0 text-body font-semibold whitespace-nowrap tabular-nums">
+                        {item.sets} × {exercise.targetReps}
+                      </span>
+                    </>
+                  }
+                >
+                  <div className="-mx-3 mb-3 flex">
+                    <form action={moveTemplateItem}>
+                      <input type="hidden" name="itemId" value={item.id} />
+                      <input type="hidden" name="direction" value="up" />
+                      <SubmitButton variant="ghost" size="sm" disabled={index === 0}>
+                        <Icon name="up" className="size-4" />
+                        Выше
+                      </SubmitButton>
+                    </form>
+                    <form action={moveTemplateItem}>
+                      <input type="hidden" name="itemId" value={item.id} />
+                      <input type="hidden" name="direction" value="down" />
+                      <SubmitButton
+                        variant="ghost"
+                        size="sm"
+                        disabled={index === data.items.length - 1}
+                      >
+                        <Icon name="lower" className="size-4" />
+                        Ниже
+                      </SubmitButton>
+                    </form>
+                    <form action={removeTemplateItem} className="ml-auto">
+                      <input type="hidden" name="itemId" value={item.id} />
+                      <SubmitButton variant="danger" size="sm">
+                        Убрать
+                      </SubmitButton>
+                    </form>
+                  </div>
+
+                  <TemplateItemForm
+                    key={JSON.stringify([item.exerciseId, item.sets, item.note])}
+                    action={updateTemplateItem}
+                    templateId={data.template.id}
+                    item={item}
+                    catalog={data.catalog}
+                    submitLabel="Сохранить пункт"
+                  />
+                </DisclosureRow>
+              )
+            })}
+          </List>
         )}
 
-        {data.items.map(({ item, exercise }, index) => {
-          // Вес подводки, а не только её длина: «подводка 2» не отвечает
-          // на вопрос, который к плану задают, — что вешать.
-          const lead = leadToInput(exercise)
-          const unit = exercise.leadPercents?.length ? ' %' : ''
-          const summary =
-            (lead ? `подводка ${lead}${unit} · ` : '') +
-            `${item.sets} подх. × ${exercise.targetReps}`
-
-          return (
-            <details
-              key={item.id}
-              className="rounded-2xl border border-black/10 px-4 py-3 dark:border-white/15"
-            >
-              <summary className="cursor-pointer">
-                <span className="text-sm font-medium">
-                  {index + 1}. {exercise.name}
-                </span>
-                <span className="ml-2 text-xs opacity-45">
-                  {muscleTitle(exercise.muscleGroup)} · {summary}
-                </span>
-              </summary>
-
-              <div className="mt-2 flex gap-1">
-                <form action={moveTemplateItem}>
-                  <input type="hidden" name="itemId" value={item.id} />
-                  <input type="hidden" name="direction" value="up" />
-                  <SubmitButton className={chip} disabled={index === 0}>
-                    ↑ выше
-                  </SubmitButton>
-                </form>
-                <form action={moveTemplateItem}>
-                  <input type="hidden" name="itemId" value={item.id} />
-                  <input type="hidden" name="direction" value="down" />
-                  <SubmitButton className={chip} disabled={index === data.items.length - 1}>
-                    ↓ ниже
-                  </SubmitButton>
-                </form>
-                <form action={removeTemplateItem} className="ml-auto">
-                  <input type="hidden" name="itemId" value={item.id} />
-                  <SubmitButton className={chip}>Убрать</SubmitButton>
-                </form>
-              </div>
-
-              <div className="mt-2">
-                <TemplateItemForm
-                  key={JSON.stringify([item.exerciseId, item.sets, item.note])}
-                  action={updateTemplateItem}
-                  templateId={data.template.id}
-                  item={item}
-                  catalog={data.catalog}
-                  submitLabel="Сохранить пункт"
-                />
-              </div>
-            </details>
-          )
-        })}
-      </section>
-
-      <details className="rounded-2xl border border-dashed border-black/15 px-4 py-3 dark:border-white/20">
-        <summary className="cursor-pointer text-sm opacity-60">Добавить упражнение</summary>
-        <div className="mt-3">
+        <AddDisclosure label="Добавить упражнение">
           {data.catalog.length === 0 ? (
-            <p className="text-sm opacity-50">
-              Сначала заведи упражнения — они создаются на карточке тренажёра в разделе «Залы».
+            <p className="text-body text-muted">
+              Сначала заведи упражнения — в разделе{' '}
+              <Link href="/exercises" className="font-medium text-accent">
+                «Упражнения»
+              </Link>
+              .
             </p>
           ) : (
             <>
@@ -146,24 +150,40 @@ export default async function TemplatePage({ params }: { params: Promise<{ id: s
                 catalog={data.catalog}
                 submitLabel="Добавить"
               />
-              <p className="mt-2 text-xs opacity-40">
+              <p className="mt-3 text-caption text-muted">
                 Нужного упражнения нет в списке?{' '}
-                <Link href="/exercises" className="underline underline-offset-4">
+                <Link href="/exercises" className="font-medium text-accent">
                   Заведи его в «Упражнениях»
                 </Link>{' '}
                 и вернись сюда.
               </p>
             </>
           )}
-        </div>
-      </details>
+        </AddDisclosure>
+      </Section>
 
-      <form action={archiveTemplate} className="pt-4 text-center">
-        <input type="hidden" name="templateId" value={data.template.id} />
-        <SubmitButton className="text-xs text-red-600/70 hover:text-red-600 dark:text-red-400/70">
-          Убрать план
-        </SubmitButton>
-      </form>
-    </main>
+      <Section title="План">
+        <List>
+          <DisclosureRow
+            summary={<span className="flex-1 text-body font-medium">Переименовать</span>}
+          >
+            <form key={data.template.name} action={renameTemplate} className={formStyles}>
+              <input type="hidden" name="templateId" value={data.template.id} />
+              <Field label="Название">
+                <Input name="name" defaultValue={data.template.name} />
+              </Field>
+              <SubmitButton>Сохранить</SubmitButton>
+            </form>
+          </DisclosureRow>
+        </List>
+
+        <form action={archiveTemplate} className="text-center">
+          <input type="hidden" name="templateId" value={data.template.id} />
+          <SubmitButton variant="danger" size="sm">
+            Убрать план
+          </SubmitButton>
+        </form>
+      </Section>
+    </Page>
   )
 }

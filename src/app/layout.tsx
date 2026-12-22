@@ -1,10 +1,10 @@
 import type { Metadata, Viewport } from 'next'
 import { ActivityProvider } from '@/components/activity'
-import { Geist, Geist_Mono } from 'next/font/google'
+import { Golos_Text } from 'next/font/google'
 import './globals.css'
 
-const geistSans = Geist({ variable: '--font-geist-sans', subsets: ['latin', 'cyrillic'] })
-const geistMono = Geist_Mono({ variable: '--font-geist-mono', subsets: ['latin', 'cyrillic'] })
+// Golos нарисован под кириллицу, а не дополнен ею: интерфейс здесь целиком русский.
+const golos = Golos_Text({ variable: '--font-golos', subsets: ['latin', 'cyrillic'] })
 
 export const metadata: Metadata = {
   title: 'anygym',
@@ -22,18 +22,16 @@ export const viewport: Viewport = {
   // Экран не должен уезжать при тапе по числовому полю.
   maximumScale: 1,
   viewportFit: 'cover',
+  // Те же значения, что --canvas в globals.css: статусбар сливается с экраном.
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#ffffff' },
-    { media: '(prefers-color-scheme: dark)', color: '#0a0a0a' },
+    { media: '(prefers-color-scheme: light)', color: '#eff2f6' },
+    { media: '(prefers-color-scheme: dark)', color: '#0f141b' },
   ],
 }
 
 export default function RootLayout({ children }: LayoutProps<'/'>) {
   return (
-    <html
-      lang="ru"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
-    >
+    <html lang="ru" className={`${golos.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col">
         <ActivityProvider>{children}</ActivityProvider>
       </body>

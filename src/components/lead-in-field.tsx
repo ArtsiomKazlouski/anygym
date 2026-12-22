@@ -1,3 +1,5 @@
+import { HintMore } from '@/components/ui/disclosure'
+import { Input, Select } from '@/components/ui/field'
 import { leadToInput } from '@/lib/templates/parse'
 
 type Lead = { leadKg: number[] | null; leadPercents: number[] | null }
@@ -11,42 +13,40 @@ type Lead = { leadKg: number[] | null; leadPercents: number[] | null }
  * (грузоблок, гантели): точное число неважно, а подводка едет за рабочим
  * весом сама, и править её руками не приходится.
  *
- * Ширину задают обёртки, а не сами поля. Классы приходят снаружи и содержат
- * w-full; дописать к ним w-32 нельзя — Tailwind конфликты не разрешает,
- * побеждает тот, кто ниже в сгенерированном CSS. Так селект уже съедал всю
- * строку, а поле ввода уезжало за экран в полоску шириной 26 пикселей.
+ * Полей два, поэтому это fieldset, а не label: подпись label достаётся только
+ * первому полю, и второе для программы чтения с экрана осталось бы безымянным.
  */
-export function LeadInField({ item, className }: { item?: Lead | null; className: string }) {
+export function LeadInField({ item }: { item?: Lead | null }) {
   const mode = item?.leadKg?.length ? 'kg' : item?.leadPercents?.length ? 'percent' : ''
 
   return (
-    <label className="flex flex-col gap-1">
-      <span className="text-xs opacity-55">Подводка</span>
+    <fieldset className="flex min-w-0 flex-col gap-1.5">
+      <legend className="mb-1.5 text-caption font-medium text-muted">Подводка</legend>
       <div className="flex gap-2">
         <div className="w-28 shrink-0">
-          <select name="leadMode" defaultValue={mode} className={className}>
-            <option value="">нет</option>
-            <option value="kg">в кг</option>
-            <option value="percent">в %</option>
-          </select>
+          <Select name="leadMode" aria-label="Подводка: в чём" defaultValue={mode}>
+            <option value="">Нет</option>
+            <option value="kg">В кг</option>
+            <option value="percent">В %</option>
+          </Select>
         </div>
         <div className="min-w-0 flex-1">
-          <input
+          <Input
             name="lead"
+            aria-label="Подводка: ступени"
             inputMode="decimal"
             placeholder="60, 80"
             defaultValue={leadToInput(item)}
-            className={className}
           />
         </div>
       </div>
-      <span className="text-xs opacity-40">
+      <HintMore label="Килограммы или проценты">
         Ступени перед рабочими подходами, по возрастанию. Повторы на них те же, что в
         упражнении. «В кг» — числа твои, приложение их не трогает; ставь там, где вес собирается
         из блинов. «В %» — доли рабочего веса, приложение считает само и кладёт на удобные
         ступени; ставь на грузоблоках и гантелях. Пусто в поле при выбранном режиме — подставлю
         60, 80.
-      </span>
-    </label>
+      </HintMore>
+    </fieldset>
   )
 }
