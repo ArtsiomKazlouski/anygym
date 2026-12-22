@@ -28,7 +28,7 @@ import {
 import { lowestWeight, toKg } from '@/lib/engine'
 import { exerciseFrom } from '@/lib/exercises/fields'
 import { rangeFromTarget } from '@/lib/exercises/target'
-import { num, oneOf, str } from '@/lib/form'
+import { num, oneOf, readForm, str, type FormResult } from '@/lib/form'
 import { equipmentInGym, modelsOfTypeInGym } from './queries'
 
 const DEFAULT_SETS = 3
@@ -182,8 +182,19 @@ export async function pickModel(formData: FormData) {
   revalidateSession(item.sessionId)
 }
 
-export async function logSet(formData: FormData) {
+/** Числа подхода. Чего железка не умеет, здесь ещё не известно: сетку даёт база. */
+function setFrom(formData: FormData) {
+  return {
+    weight: num(formData, 'weight', 'Вес'),
+    reps: num(formData, 'reps', 'Повторы'),
+    prescribedWeightKg: num(formData, 'prescribedKg', 'Вес по плану'),
+  }
+}
+
+export async function logSet(formData: FormData): Promise<FormResult> {
   const userId = await requireUser()
+  const { value: fields, error } = readForm(formData, setFrom)
+  if (error !== undefined) return { error }
   const { item, session } = await ownedSessionItem(userId, str(formData, 'itemId'))
   if (!item.exerciseId) throw new Error('Упражнение не выбрано')
   if (!item.equipmentModelId) throw new Error('Не выбрано, на чём делаешь')
@@ -193,16 +204,15 @@ export async function logSet(formData: FormData) {
   const { grid } = equipment
 
   const kind = oneOf(formData, 'kind', setKind.enumValues) ?? 'working'
-  const weight = num(formData, 'weight')
-  const reps = num(formData, 'reps')
-  if (reps == null || reps < 1) throw new Error('Некорректные повторы')
+  const { weight, reps, prescribedWeightKg } = fields
+  if (reps == null || reps < 1) return { error: 'Повторов — не меньше одного' }
 
   // Границу задаёт железка, а не знак числа. Ноль — это работа со своим весом,
   // а минус тридцать на гравитроне — противовес, который помогает подтянуться.
   // Отвергаем только то, чего машина физически не умеет.
-  if (weight == null || weight < lowestWeight(grid) - 1e-9) {
-    throw new Error('Некорректный вес')
-  }
+  const lowest = lowestWeight(grid)
+  if (weight == null) return { error: 'Поставь вес' }
+  if (weight < lowest - 1e-9) return { error: `Наименьший вес здесь — ${lowest}` }
 
   const [{ next }] = await db
     .select({ next: sql<number>`coalesce(max(${setLogs.position}), -1) + 1` })
@@ -221,7 +231,7 @@ export async function logSet(formData: FormData) {
     // В прогрессии они всё равно не участвуют — та смотрит только на kind='working'.
     feedback: kind === 'warmup' ? null : oneOf(formData, 'feedback', setFeedback.enumValues),
     painZone: str(formData, 'painZone') || null,
-    prescribedWeightKg: num(formData, 'prescribedKg'),
+    prescribedWeightKg,
     prescriptionSource: oneOf(formData, 'source', prescriptionSource.enumValues),
   })
 
@@ -279,10 +289,11 @@ export async function addSessionItem(formData: FormData) {
  * Железка выбирается из того, что в этом зале уже известно: у нового
  * оборудования нужны сетка весов, шаг и фото, а это отдельный экран.
  */
-export async function createExerciseAndAdd(formData: FormData) {
+export async function createExerciseAndAdd(formData: FormData): Promise<FormResult> {
   const userId = await requireUser()
+  const { value: fields, error } = readForm(formData, exerciseFrom)
+  if (error !== undefined) return { error }
   const session = await ownedSession(userId, str(formData, 'sessionId'))
-  const fields = exerciseFrom(formData)
   await ownedType(userId, fields.equipmentTypeId)
 
   const exercise = { id: crypto.randomUUID(), userId, ...fields }

@@ -1,6 +1,7 @@
 import { SubmitButton } from '@/components/submit-button'
+import { ActionForm } from '@/components/action-form'
 import { AddDisclosure } from '@/components/ui/disclosure'
-import { Field, Input, formStyles } from '@/components/ui/field'
+import { Field, Input } from '@/components/ui/field'
 import { Page, PageHeader } from '@/components/ui/page'
 import { Empty, List, ListLink } from '@/components/ui/surface'
 import { requireUser } from '@/lib/access'
@@ -34,7 +35,7 @@ export default async function GymsPage() {
         )}
 
         <AddDisclosure label="Добавить зал">
-          <form action={createGym} className={formStyles}>
+          <ActionForm action={createGym}>
             <Field label="Название">
               <Input name="name" required placeholder="Как ты его называешь" />
             </Field>
@@ -42,7 +43,7 @@ export default async function GymsPage() {
               <Input name="note" placeholder="Например адрес" />
             </Field>
             <SubmitButton>Создать</SubmitButton>
-          </form>
+          </ActionForm>
         </AddDisclosure>
       </div>
     </Page>

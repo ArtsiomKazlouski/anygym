@@ -2,8 +2,9 @@
 
 import { useRef, useState } from 'react'
 import { SubmitButton } from '@/components/submit-button'
+import { ActionForm } from '@/components/action-form'
 import { Choices } from '@/components/ui/choices'
-import { ChoiceButton, formStyles } from '@/components/ui/field'
+import { ChoiceButton, Field, Input, formStyles } from '@/components/ui/field'
 import { Icon } from '@/components/ui/icon'
 import { SearchInput } from '@/components/ui/search-input'
 import { Sheet } from '@/components/ui/sheet'
@@ -19,6 +20,23 @@ const EXERCISES = [
     subtitle: 'Разгибание ног сидя',
   },
 ]
+
+export function ActionFormDemo() {
+  return (
+    <ActionForm
+      action={async (form) =>
+        Number(form.get('step')) > 0
+          ? undefined
+          : { error: `В поле «Шаг» нужно число, а там «${form.get('step')}»` }
+      }
+    >
+      <Field label="Шаг">
+        <Input name="step" inputMode="decimal" defaultValue="пять" />
+      </Field>
+      <SubmitButton>Сохранить</SubmitButton>
+    </ActionForm>
+  )
+}
 
 export function ChoicesDemo() {
   const [weight, setWeight] = useState<number | null>(30)

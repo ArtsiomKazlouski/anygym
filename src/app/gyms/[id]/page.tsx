@@ -6,8 +6,9 @@ import { EquipmentThumb } from '@/components/equipment-icon'
 import { requireUser } from '@/lib/access'
 import { photoUrl } from '@/lib/equipment/columns'
 import { SubmitButton } from '@/components/submit-button'
+import { ActionForm } from '@/components/action-form'
 import { AddDisclosure, DisclosureRow } from '@/components/ui/disclosure'
-import { Field, Input, formStyles } from '@/components/ui/field'
+import { Field, Input } from '@/components/ui/field'
 import { Page, PageHeader, Section } from '@/components/ui/page'
 import { Empty, List } from '@/components/ui/surface'
 import { archiveGym, createEquipment, linkEquipment, renameGym } from '@/lib/equipment/actions'
@@ -132,11 +133,7 @@ export default async function GymPage({ params }: { params: Promise<{ id: string
           <DisclosureRow
             summary={<span className="flex-1 text-body font-medium">Название и заметка</span>}
           >
-            <form
-              key={`${data.gym.name}-${data.gym.note}`}
-              action={renameGym}
-              className={formStyles}
-            >
+            <ActionForm key={`${data.gym.name}-${data.gym.note}`} action={renameGym}>
               <input type="hidden" name="gymId" value={data.gym.id} />
               <Field label="Название">
                 <Input name="name" required defaultValue={data.gym.name} />
@@ -149,7 +146,7 @@ export default async function GymPage({ params }: { params: Promise<{ id: string
                 />
               </Field>
               <SubmitButton>Сохранить</SubmitButton>
-            </form>
+            </ActionForm>
           </DisclosureRow>
         </List>
 

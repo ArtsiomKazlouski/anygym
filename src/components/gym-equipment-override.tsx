@@ -1,6 +1,7 @@
 import { SubmitButton } from '@/components/submit-button'
+import { ActionForm } from '@/components/action-form'
 import { HintMore, MinorDisclosure } from '@/components/ui/disclosure'
-import { Field, Input, Select, formStyles } from '@/components/ui/field'
+import { Field, Input, Select } from '@/components/ui/field'
 import { formatLadder } from '@/lib/equipment/ladder'
 import { unlinkEquipment, updateGymEquipment } from '@/lib/equipment/actions'
 import type { gymEquipment } from '@/db/schema'
@@ -39,7 +40,7 @@ export function GymEquipmentOverride({
 
   return (
     <MinorDisclosure label={hasOverride ? 'В этом зале, есть отличия' : 'В этом зале'}>
-      <form
+      <ActionForm
         key={JSON.stringify([
           link.locationNote,
           link.unitsOverride,
@@ -50,7 +51,6 @@ export function GymEquipmentOverride({
           link.ladderOverride,
         ])}
         action={updateGymEquipment}
-        className={formStyles}
       >
         <input type="hidden" name="linkId" value={link.id} />
         <input type="hidden" name="gymId" value={gymId} />
@@ -118,7 +118,7 @@ export function GymEquipmentOverride({
           записаны в её единицах и иначе будут прочитаны как чужие.
         </HintMore>
         <SubmitButton variant="secondary">Сохранить для этого зала</SubmitButton>
-      </form>
+      </ActionForm>
 
       {/* Внутри, а не в строке: случайное нажатие при прокрутке списка
           убирало бы железку из зала без вопросов. */}

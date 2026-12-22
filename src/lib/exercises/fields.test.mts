@@ -34,9 +34,9 @@ describe('упражнение из формы', () => {
   })
 
   it('без типа, названия или мышцы не сохраняет', () => {
-    assert.throws(() => exerciseFrom(form({ ...filled, equipmentTypeId: '' })), /тип/)
+    assert.throws(() => exerciseFrom(form({ ...filled, equipmentTypeId: '' })), /на чём/)
     assert.throws(() => exerciseFrom(form({ ...filled, name: ' ' })), /название/)
-    assert.throws(() => exerciseFrom(form({ ...filled, muscleGroup: 'руки' })), /группа/)
+    assert.throws(() => exerciseFrom(form({ ...filled, muscleGroup: 'руки' })), /мышцу/)
   })
 
   it('ошибку в подводке называет словами', () => {

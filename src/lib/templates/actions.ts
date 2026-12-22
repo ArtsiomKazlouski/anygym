@@ -6,7 +6,7 @@ import { redirect } from 'next/navigation'
 import { db } from '@/db'
 import { templateItems, templates } from '@/db/schema'
 import { ownedExercise, ownedTemplate, ownedTemplateItem, requireUser } from '@/lib/access'
-import { num, str } from '@/lib/form'
+import { num, readForm, str, type FormResult } from '@/lib/form'
 
 const DEFAULT_SETS = 3
 
@@ -16,21 +16,21 @@ function revalidateTemplates() {
   revalidatePath('/')
 }
 
-export async function createTemplate(formData: FormData) {
+export async function createTemplate(formData: FormData): Promise<FormResult> {
   const userId = await requireUser()
   const name = str(formData, 'name')
-  if (!name) throw new Error('Нужно название плана')
+  if (!name) return { error: 'Нужно название плана' }
 
   const [tpl] = await db.insert(templates).values({ userId, name }).returning()
   revalidateTemplates()
   redirect(`/templates/${tpl.id}`)
 }
 
-export async function renameTemplate(formData: FormData) {
+export async function renameTemplate(formData: FormData): Promise<FormResult> {
   const userId = await requireUser()
   const id = str(formData, 'templateId')
   const name = str(formData, 'name')
-  if (!name) throw new Error('Нужно название плана')
+  if (!name) return { error: 'Нужно название плана' }
 
   await ownedTemplate(userId, id)
   await db.update(templates).set({ name }).where(eq(templates.id, id))
@@ -49,12 +49,14 @@ export async function archiveTemplate(formData: FormData) {
 
 /** Подводки и цели повторов здесь нет: это свойства упражнения, а не плана. */
 function itemFrom(formData: FormData) {
-  const sets = Math.round(num(formData, 'sets') ?? DEFAULT_SETS)
+  const sets = Math.round(num(formData, 'sets', 'Рабочих подходов') ?? DEFAULT_SETS)
   return { sets: sets > 0 ? sets : DEFAULT_SETS, note: str(formData, 'note') || null }
 }
 
-export async function addTemplateItem(formData: FormData) {
+export async function addTemplateItem(formData: FormData): Promise<FormResult> {
   const userId = await requireUser()
+  const { value: fields, error } = readForm(formData, itemFrom)
+  if (error !== undefined) return { error }
   const { id: templateId } = await ownedTemplate(userId, str(formData, 'templateId'))
   const exercise = await ownedExercise(userId, str(formData, 'exerciseId'))
 
@@ -67,20 +69,22 @@ export async function addTemplateItem(formData: FormData) {
     templateId,
     position: max + 1,
     exerciseId: exercise.id,
-    ...itemFrom(formData),
+    ...fields,
   })
   revalidateTemplates()
   revalidatePath(`/templates/${templateId}`)
 }
 
-export async function updateTemplateItem(formData: FormData) {
+export async function updateTemplateItem(formData: FormData): Promise<FormResult> {
   const userId = await requireUser()
+  const { value: fields, error } = readForm(formData, itemFrom)
+  if (error !== undefined) return { error }
   const item = await ownedTemplateItem(userId, str(formData, 'itemId'))
   const exercise = await ownedExercise(userId, str(formData, 'exerciseId'))
 
   await db
     .update(templateItems)
-    .set({ exerciseId: exercise.id, ...itemFrom(formData) })
+    .set({ exerciseId: exercise.id, ...fields })
     .where(eq(templateItems.id, item.id))
   revalidatePath(`/templates/${item.templateId}`)
 }

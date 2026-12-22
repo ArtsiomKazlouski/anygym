@@ -1,6 +1,7 @@
 import { SubmitButton } from '@/components/submit-button'
+import { ActionForm } from '@/components/action-form'
 import { AddDisclosure } from '@/components/ui/disclosure'
-import { Field, Input, formStyles } from '@/components/ui/field'
+import { Field, Input } from '@/components/ui/field'
 import { Page, PageHeader } from '@/components/ui/page'
 import { Empty, List, ListLink } from '@/components/ui/surface'
 import { requireUser } from '@/lib/access'
@@ -36,12 +37,12 @@ export default async function TemplatesPage() {
         )}
 
         <AddDisclosure label="Новый план">
-          <form action={createTemplate} className={formStyles}>
+          <ActionForm action={createTemplate}>
             <Field label="Название">
               <Input name="name" required placeholder="Например «Грудь + бицепс»" />
             </Field>
             <SubmitButton>Создать</SubmitButton>
-          </form>
+          </ActionForm>
         </AddDisclosure>
       </div>
     </Page>

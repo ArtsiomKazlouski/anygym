@@ -4,7 +4,9 @@ import Link from 'next/link'
 import { useState } from 'react'
 import { ExerciseField, type PickableExercise } from '@/components/exercise-picker'
 import { SubmitButton } from '@/components/submit-button'
-import { Field, Input, formStyles } from '@/components/ui/field'
+import { ActionForm } from '@/components/action-form'
+import { Field, Input } from '@/components/ui/field'
+import type { FormResult } from '@/lib/form'
 
 /**
  * Пункт плана: упражнение и сколько его делать сегодня.
@@ -23,7 +25,7 @@ export function TemplateItemForm({
   catalog,
   submitLabel,
 }: {
-  action: (formData: FormData) => void | Promise<void>
+  action: (formData: FormData) => Promise<FormResult>
   templateId: string
   item?: { id: string; sets: number; note: string | null }
   /** Упражнение пункта, который правят. */
@@ -34,7 +36,7 @@ export function TemplateItemForm({
   const [selected, setSelected] = useState(exercise)
 
   return (
-    <form action={action} className={formStyles}>
+    <ActionForm action={action}>
       <input type="hidden" name="templateId" value={templateId} />
       {item && <input type="hidden" name="itemId" value={item.id} />}
 
@@ -62,6 +64,6 @@ export function TemplateItemForm({
       </Field>
 
       <SubmitButton disabled={!selected}>{submitLabel}</SubmitButton>
-    </form>
+    </ActionForm>
   )
 }

@@ -3,6 +3,7 @@ import { EquipmentForm } from '@/components/equipment-form'
 import { ExerciseFields } from '@/components/exercise-fields'
 import { PhotoUpload } from '@/components/photo-upload'
 import { SubmitButton } from '@/components/submit-button'
+import { ActionForm } from '@/components/action-form'
 import { AddDisclosure, DisclosureRow, HintMore } from '@/components/ui/disclosure'
 import { Field, Input, formStyles } from '@/components/ui/field'
 import { Page, PageHeader, Section } from '@/components/ui/page'
@@ -112,12 +113,12 @@ export default async function EquipmentPage({ params }: { params: Promise<{ id: 
                   />
                 }
               >
-                <form key={JSON.stringify(e)} action={updateExercise} className={formStyles}>
+                <ActionForm key={JSON.stringify(e)} action={updateExercise}>
                   <input type="hidden" name="exerciseId" value={e.id} />
                   <input type="hidden" name="modelId" value={data.model.id} />
                   <ExerciseFields exercise={e} types={data.type.id} counts={counts} />
                   <SubmitButton>Сохранить</SubmitButton>
-                </form>
+                </ActionForm>
 
                 <form action={archiveExercise} className="mt-2 text-center">
                   <input type="hidden" name="exerciseId" value={e.id} />
@@ -132,11 +133,11 @@ export default async function EquipmentPage({ params }: { params: Promise<{ id: 
         )}
 
         <AddDisclosure label="Новое упражнение">
-          <form action={createExercise} className={formStyles}>
+          <ActionForm action={createExercise}>
             <input type="hidden" name="modelId" value={data.model.id} />
             <ExerciseFields types={data.type.id} counts={counts} />
             <SubmitButton>Создать</SubmitButton>
-          </form>
+          </ActionForm>
         </AddDisclosure>
       </Section>
 

@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -12,7 +13,8 @@ import {
 
 /**
  * Общий индикатор работы: полоса поверх экрана, пока идёт серверное действие,
- * и зелёная вспышка, когда оно закончилось.
+ * и зелёная вспышка, когда оно закончилось. Не удалось — вспышки нет: зелёный
+ * здесь значит «сделано», а что исправить, пишет форма.
  *
  * Почему это живёт в разметке страницы, а не внутри кнопки. Кнопка знает
  * про своё действие через useFormStatus, но она же и перерождается в ответ
@@ -21,7 +23,11 @@ import {
  * внутри кнопки умирало бы ровно в тот момент, когда его надо показать.
  * Поэтому счётчик держится здесь, снаружи, и переживает любые перерисовки.
  */
-type Activity = { begin: () => () => void }
+type Activity = {
+  begin: () => () => void
+  /** Действие, которое сейчас идёт, не удалось. */
+  fail: () => void
+}
 
 const ActivityContext = createContext<Activity | null>(null)
 
@@ -31,14 +37,16 @@ export function useActivity(): Activity {
   return useContext(ActivityContext) ?? NOOP
 }
 
-const NOOP: Activity = { begin: () => () => {} }
+const NOOP: Activity = { begin: () => () => {}, fail: () => {} }
 
 export function ActivityProvider({ children }: { children: ReactNode }) {
   const [busy, setBusy] = useState(0)
   const [done, setDone] = useState(false)
   const previous = useRef(0)
+  const failed = useRef(false)
 
   const begin = useCallback(() => {
+    failed.current = false
     setBusy((n) => n + 1)
     let released = false
     return () => {
@@ -48,18 +56,24 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
+  const fail = useCallback(() => {
+    failed.current = true
+  }, [])
+
   // Переход «было занято → свободно» и есть момент, когда действие дошло.
   useEffect(() => {
     const wasBusy = previous.current > 0
     previous.current = busy
-    if (!wasBusy || busy > 0) return
+    if (!wasBusy || busy > 0 || failed.current) return
     setDone(true)
     const timer = setTimeout(() => setDone(false), 900)
     return () => clearTimeout(timer)
   }, [busy])
 
+  const activity = useMemo(() => ({ begin, fail }), [begin, fail])
+
   return (
-    <ActivityContext.Provider value={{ begin }}>
+    <ActivityContext.Provider value={activity}>
       <ActivityBar busy={busy > 0} done={done} />
       {children}
     </ActivityContext.Provider>

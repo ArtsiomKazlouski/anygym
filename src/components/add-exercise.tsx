@@ -1,8 +1,8 @@
 import { ExerciseFields } from '@/components/exercise-fields'
 import { ExerciseAdder, type PickableExercise } from '@/components/exercise-picker'
 import { SubmitButton } from '@/components/submit-button'
+import { ActionForm } from '@/components/action-form'
 import { AddDisclosure } from '@/components/ui/disclosure'
-import { formStyles } from '@/components/ui/field'
 import { addSessionItem, createExerciseAndAdd } from '@/lib/session/actions'
 
 type EquipmentType = { id: string; name: string }
@@ -36,7 +36,7 @@ export function AddExercise({
       )}
 
       <AddDisclosure label="Завести новое упражнение">
-        <form action={createExerciseAndAdd} className={formStyles}>
+        <ActionForm action={createExerciseAndAdd}>
           <input type="hidden" name="sessionId" value={sessionId} />
           <ExerciseFields
             types={types}
@@ -45,7 +45,7 @@ export function AddExercise({
             placeholder="Разгибание ног по одной"
           />
           <SubmitButton>Завести и добавить</SubmitButton>
-        </form>
+        </ActionForm>
       </AddDisclosure>
     </>
   )

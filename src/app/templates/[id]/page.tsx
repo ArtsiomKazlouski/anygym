@@ -1,8 +1,9 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { SubmitButton } from '@/components/submit-button'
+import { ActionForm } from '@/components/action-form'
 import { AddDisclosure, DisclosureRow } from '@/components/ui/disclosure'
-import { Field, Input, formStyles } from '@/components/ui/field'
+import { Field, Input } from '@/components/ui/field'
 import { Icon } from '@/components/ui/icon'
 import { Page, PageHeader, Section } from '@/components/ui/page'
 import { Empty, List } from '@/components/ui/surface'
@@ -173,13 +174,13 @@ export default async function TemplatePage({ params }: { params: Promise<{ id: s
           <DisclosureRow
             summary={<span className="flex-1 text-body font-medium">Переименовать</span>}
           >
-            <form key={data.template.name} action={renameTemplate} className={formStyles}>
+            <ActionForm key={data.template.name} action={renameTemplate}>
               <input type="hidden" name="templateId" value={data.template.id} />
               <Field label="Название">
                 <Input name="name" defaultValue={data.template.name} />
               </Field>
               <SubmitButton>Сохранить</SubmitButton>
-            </form>
+            </ActionForm>
           </DisclosureRow>
         </List>
 

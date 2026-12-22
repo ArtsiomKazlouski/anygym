@@ -1,7 +1,8 @@
 import { SubmitButton } from '@/components/submit-button'
 import { WeightField } from '@/components/weight-field'
+import { ActionForm } from '@/components/action-form'
 import { MinorDisclosure } from '@/components/ui/disclosure'
-import { Field, Input, Select, formStyles } from '@/components/ui/field'
+import { Field, Input, Select } from '@/components/ui/field'
 import { Notice } from '@/components/ui/surface'
 import { gridOptions } from '@/lib/engine'
 import { logSet } from '@/lib/session/actions'
@@ -58,7 +59,7 @@ export function SetForm({
   const answers = role === 'ramp' ? FEEDBACK_RAMP : FEEDBACK_WORKING
 
   return (
-    <form action={logSet} className={formStyles}>
+    <ActionForm action={logSet}>
       <input type="hidden" name="itemId" value={itemId} />
       <input type="hidden" name="kind" value={role} />
       <input type="hidden" name="prescribedKg" value={current?.weight.weightKg ?? ''} />
@@ -146,6 +147,6 @@ export function SetForm({
           <Input name="painZone" placeholder="Плечо, поясница…" />
         </Field>
       </MinorDisclosure>
-    </form>
+    </ActionForm>
   )
 }

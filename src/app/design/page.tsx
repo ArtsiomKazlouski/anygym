@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import type { ReactNode } from 'react'
-import { BusyDemo, ChoicesDemo, SheetDemo } from '@/app/design/demos'
+import { ActionFormDemo, BusyDemo, ChoicesDemo, SheetDemo } from '@/app/design/demos'
 import { EquipmentIcon } from '@/components/equipment-icon'
 import { SubmitButton } from '@/components/submit-button'
 import {
@@ -185,6 +185,9 @@ export default function DesignPage() {
           </Sample>
           <Sample name="Choices — вопрос с готовым ответом">
             <ChoicesDemo />
+          </Sample>
+          <Sample name="ActionForm — нажми «Сохранить», чтобы увидеть ошибку">
+            <ActionFormDemo />
           </Sample>
         </Card>
       </Section>

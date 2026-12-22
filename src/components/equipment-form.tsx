@@ -1,8 +1,10 @@
 import { SubmitButton } from '@/components/submit-button'
+import { ActionForm } from '@/components/action-form'
 import { HintMore } from '@/components/ui/disclosure'
-import { Field, Input, Select, formStyles } from '@/components/ui/field'
+import { Field, Input, Select } from '@/components/ui/field'
 import { formatLadder } from '@/lib/equipment/ladder'
 import type { ModelCard } from '@/lib/equipment/columns'
+import type { FormResult } from '@/lib/form'
 
 /**
  * Карточка железки. Одна форма на создание и на правку — поля те же.
@@ -18,7 +20,7 @@ export function EquipmentForm({
   gymId,
   submitLabel,
 }: {
-  action: (formData: FormData) => void | Promise<void>
+  action: (formData: FormData) => Promise<FormResult>
   model?: ModelCard
   /** Типы тренажёров: сетка весов у железки своя, а тип — общий. */
   types: { id: string; name: string }[]
@@ -26,7 +28,7 @@ export function EquipmentForm({
   submitLabel: string
 }) {
   return (
-    <form action={action} className={formStyles}>
+    <ActionForm action={action}>
       {model && <input type="hidden" name="modelId" value={model.id} />}
       {gymId && <input type="hidden" name="gymId" value={gymId} />}
 
@@ -91,6 +93,6 @@ export function EquipmentForm({
       </Field>
 
       <SubmitButton>{submitLabel}</SubmitButton>
-    </form>
+    </ActionForm>
   )
 }

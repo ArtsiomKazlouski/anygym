@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { EquipmentThumb } from '@/components/equipment-icon'
 import { SubmitButton } from '@/components/submit-button'
+import { ActionForm } from '@/components/action-form'
 import { buttonStyles } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
 import { deletePhoto, savePhoto } from '@/lib/equipment/actions'
@@ -80,7 +81,7 @@ export function PhotoUpload({
         <EquipmentThumb kind={kind} className="h-32 w-full" />
       )}
 
-      <form action={savePhoto} className="flex flex-col gap-2">
+      <ActionForm action={savePhoto} className="flex flex-col gap-2">
         <input type="hidden" name="modelId" value={modelId} />
         <input type="hidden" name="photo" value={preview ?? ''} />
 
@@ -109,7 +110,7 @@ export function PhotoUpload({
             <SubmitButton>Сохранить фото</SubmitButton>
           </>
         )}
-      </form>
+      </ActionForm>
 
       {currentUrl && !preview && (
         <form action={deletePhoto} className="text-center">

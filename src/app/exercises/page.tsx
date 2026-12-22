@@ -2,8 +2,8 @@ import Link from 'next/link'
 import { EquipmentIcon } from '@/components/equipment-icon'
 import { ExerciseFields } from '@/components/exercise-fields'
 import { SubmitButton } from '@/components/submit-button'
+import { ActionForm } from '@/components/action-form'
 import { AddDisclosure, DisclosureRow, HintMore } from '@/components/ui/disclosure'
-import { formStyles } from '@/components/ui/field'
 import { Page, PageHeader } from '@/components/ui/page'
 import { Empty, List, RowText } from '@/components/ui/surface'
 import { requireUser } from '@/lib/access'
@@ -61,7 +61,7 @@ export default async function ExercisesPage() {
                     </>
                   }
                 >
-                  <form key={JSON.stringify(e)} action={updateExercise} className={formStyles}>
+                  <ActionForm key={JSON.stringify(e)} action={updateExercise}>
                     <input type="hidden" name="exerciseId" value={e.id} />
                     <ExerciseFields exercise={e} types={types} counts={counts} />
 
@@ -88,7 +88,7 @@ export default async function ExercisesPage() {
                     >
                       Настройки, сетка весов и фото — в разделе «Залы»
                     </Link>
-                  </form>
+                  </ActionForm>
                 </DisclosureRow>
               )
             })}
@@ -106,7 +106,7 @@ export default async function ExercisesPage() {
               сегодня — выбирается в зале.
             </p>
           ) : (
-            <form action={createExercise} className={formStyles}>
+            <ActionForm action={createExercise}>
               <ExerciseFields
                 types={types}
                 counts={counts}
@@ -118,7 +118,7 @@ export default async function ExercisesPage() {
                 жим вместо сведения — не замена.
               </HintMore>
               <SubmitButton>Создать</SubmitButton>
-            </form>
+            </ActionForm>
           )}
         </AddDisclosure>
       </div>
