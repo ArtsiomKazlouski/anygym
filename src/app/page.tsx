@@ -5,6 +5,7 @@ import { BuildFooter } from '@/components/build-footer'
 import { SignOut } from '@/components/sign-out'
 import { LatestSession, SessionRow } from '@/components/session-list'
 import { startSession } from '@/lib/session/actions'
+import { defaultGymId } from '@/lib/session/default-gym'
 import { listGyms, listTemplates, recentSessions } from '@/lib/session/queries'
 import { SubmitButton } from '@/components/submit-button'
 import { Field, Select, formStyles } from '@/components/ui/field'
@@ -33,6 +34,7 @@ export default async function Home() {
   const [latest, ...earlier] = sessions
 
   const live = latest != null && latest.endedAt == null
+  const gymId = defaultGymId(gyms, sessions)
 
   return (
     <Page nav="/">
@@ -53,7 +55,8 @@ export default async function Home() {
           <Card>
             <form action={startSession} className={formStyles}>
               <Field label="Зал">
-                <Select name="gymId" defaultValue={gyms[0]?.id}>
+                {/* key: defaultValue читается один раз, а зал после тренировки другой. */}
+                <Select key={gymId} name="gymId" defaultValue={gymId}>
                   {gyms.map((g) => (
                     <option key={g.id} value={g.id}>
                       {g.name}

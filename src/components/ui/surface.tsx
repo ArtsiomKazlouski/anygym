@@ -27,6 +27,11 @@ export function List({ children }: { children: ReactNode }) {
   )
 }
 
+/** Строка, на которую нажимают: ссылка, раскрытие или выбор в листе. */
+export const rowStyles =
+  'flex min-h-14 items-center gap-3 px-4 py-2.5 transition-colors duration-75 ' +
+  '-outline-offset-2 active:bg-sunken'
+
 /** Строка-ссылка: название, подпись под ним и значение справа. */
 export function ListLink({
   href,
@@ -40,10 +45,7 @@ export function ListLink({
   value?: ReactNode
 }) {
   return (
-    <Link
-      href={href}
-      className="flex min-h-14 items-center gap-3 px-4 py-2.5 transition-colors duration-75 -outline-offset-2 active:bg-sunken"
-    >
+    <Link href={href} className={rowStyles}>
       <RowText title={title} subtitle={subtitle} />
       {value != null && (
         <span className="shrink-0 text-caption text-muted tabular-nums">{value}</span>
@@ -53,12 +55,31 @@ export function ListLink({
   )
 }
 
-/** Название и подпись внутри строки. Название важнее ровной высоты: до двух строк. */
-export function RowText({ title, subtitle }: { title: ReactNode; subtitle?: ReactNode }) {
+/**
+ * Название и подпись внутри строки. Название важнее ровной высоты: до двух строк.
+ *
+ * full — без обрезки вовсе: там, где из похожих строк выбирают одну, отличие
+ * часто стоит в конце.
+ */
+export function RowText({
+  title,
+  subtitle,
+  full = false,
+}: {
+  title: ReactNode
+  subtitle?: ReactNode
+  full?: boolean
+}) {
   return (
     <span className="min-w-0 flex-1">
-      <span className="line-clamp-2 text-body font-medium">{title}</span>
-      {subtitle && <span className="block truncate text-caption text-muted">{subtitle}</span>}
+      <span className={`text-body font-medium ${full ? 'block text-pretty' : 'line-clamp-2'}`}>
+        {title}
+      </span>
+      {subtitle && (
+        <span className={`block text-caption text-muted ${full ? '' : 'truncate'}`}>
+          {subtitle}
+        </span>
+      )}
     </span>
   )
 }

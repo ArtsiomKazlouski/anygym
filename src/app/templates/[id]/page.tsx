@@ -124,6 +124,13 @@ export default async function TemplatePage({ params }: { params: Promise<{ id: s
                     action={updateTemplateItem}
                     templateId={data.template.id}
                     item={item}
+                    exercise={
+                      data.catalog.find((e) => e.id === exercise.id) ?? {
+                        id: exercise.id,
+                        name: exercise.name,
+                        modelName: 'Убрано из «Упражнений»',
+                      }
+                    }
                     catalog={data.catalog}
                     submitLabel="Сохранить пункт"
                   />
@@ -145,6 +152,7 @@ export default async function TemplatePage({ params }: { params: Promise<{ id: s
           ) : (
             <>
               <TemplateItemForm
+                key={data.items.length}
                 action={addTemplateItem}
                 templateId={data.template.id}
                 catalog={data.catalog}

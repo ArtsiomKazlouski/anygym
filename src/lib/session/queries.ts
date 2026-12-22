@@ -54,6 +54,7 @@ export async function recentSessions(userId: string, limit = 10) {
       id: workoutSessions.id,
       startedAt: workoutSessions.startedAt,
       endedAt: workoutSessions.endedAt,
+      gymId: workoutSessions.gymId,
       gymName: gyms.name,
       templateName: templates.name,
       sets: sql<number>`(

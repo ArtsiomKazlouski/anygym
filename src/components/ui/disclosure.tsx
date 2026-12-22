@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { Icon } from '@/components/ui/icon'
+import { rowStyles } from '@/components/ui/surface'
 
 /**
  * Поворот шеврона завязан на свой details, а не на group-open: тот срабатывает
@@ -17,7 +18,7 @@ export function DisclosureRow({
 }) {
   return (
     <details>
-      <summary className="flex min-h-14 items-center gap-3 px-4 py-2.5 transition-colors duration-75 -outline-offset-2 active:bg-sunken">
+      <summary className={rowStyles}>
         {summary}
         <Icon name="chevron" className={`-mr-1 size-4 text-muted ${TURN}`} />
       </summary>
@@ -26,11 +27,16 @@ export function DisclosureRow({
   )
 }
 
+/** Строка «Добавить…»: одинаковая, раскрывает она форму или открывает лист. */
+export const addRowStyles =
+  'flex min-h-14 items-center gap-2 rounded-card px-4 text-body font-semibold text-accent ' +
+  'transition-colors duration-75 active:bg-accent-soft'
+
 /** «Добавить…»: форма, свёрнутая до одной строки, пока не понадобилась. */
 export function AddDisclosure({ label, children }: { label: string; children: ReactNode }) {
   return (
     <details className="rounded-card bg-surface">
-      <summary className="flex min-h-14 items-center gap-2 rounded-card px-4 text-body font-semibold text-accent transition-colors duration-75 active:bg-accent-soft">
+      <summary className={addRowStyles}>
         <Icon
           name="plus"
           className="transition-transform duration-150 [details[open]>summary>&]:rotate-45"

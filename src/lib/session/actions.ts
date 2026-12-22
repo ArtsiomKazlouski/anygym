@@ -99,6 +99,9 @@ export async function startSession(formData: FormData) {
     }
   }
 
+  // Жест «назад» достаёт главную из памяти браузера — без этого там остались бы
+  // прошлая тренировка и прошлый зал.
+  revalidatePath('/')
   redirect(`/session/${session.id}`)
 }
 

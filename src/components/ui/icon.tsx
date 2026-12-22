@@ -14,6 +14,12 @@ const PATHS = {
   close: <path d="m6.5 6.5 11 11M17.5 6.5l-11 11" />,
   up: <path d="M12 19V5M6 11l6-6 6 6" />,
   lower: <path d="M12 5v14M6 13l6 6 6-6" />,
+  search: (
+    <>
+      <circle cx="11" cy="11" r="6.5" />
+      <path d="m16 16 4 4" />
+    </>
+  ),
   clock: (
     <>
       <circle cx="12" cy="12" r="8" />
@@ -70,6 +76,9 @@ const PATHS = {
 } as const
 
 export type IconName = keyof typeof PATHS
+
+/** Все значки — для страницы /design. */
+export const ICON_NAMES = Object.keys(PATHS) as IconName[]
 
 export function Icon({ name, className = '' }: { name: IconName; className?: string }) {
   return (

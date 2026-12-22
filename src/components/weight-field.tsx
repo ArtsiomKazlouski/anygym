@@ -1,10 +1,9 @@
 'use client'
 
-import { useId, useState } from 'react'
+import { useState } from 'react'
 import type { Raise } from '@/lib/engine'
-import { buttonStyles } from '@/components/ui/button'
+import { Choices } from '@/components/ui/choices'
 import { Field, Select } from '@/components/ui/field'
-import { Icon } from '@/components/ui/icon'
 
 /**
  * Вес подхода барабаном и, если есть повод, выбор: оставить или прибавить.
@@ -30,39 +29,21 @@ export function WeightField({
   current: number | null
   raise: Raise | null
 }) {
-  const questionId = useId()
   const [weight, setWeight] = useState<number | null>(current)
 
   return (
     <>
       {raise && current != null && (
-        <div className="col-span-full flex flex-col gap-1.5">
-          <p id={questionId} className="text-caption font-medium text-muted">
-            {raise.reason}. Прибавить?
-          </p>
-          <div role="group" aria-labelledby={questionId} className="grid grid-cols-2 gap-2">
-            {[
+        <div className="col-span-full">
+          <Choices
+            label={`${raise.reason}. Прибавить?`}
+            options={[
               { value: current, label: `Оставить ${current}` },
               { value: raise.weight.weight, label: `Взять ${raise.weight.weight}` },
-            ].map((choice) => {
-              const chosen = choice.value === weight
-              return (
-                <button
-                  key={choice.value}
-                  type="button"
-                  aria-pressed={chosen}
-                  onClick={() => setWeight(choice.value)}
-                  className={
-                    buttonStyles({ variant: chosen ? 'tonal' : 'secondary', size: 'sm' }) +
-                    ' tabular-nums transition duration-75 active:scale-[0.97]'
-                  }
-                >
-                  {chosen && <Icon name="check" />}
-                  {choice.label}
-                </button>
-              )
-            })}
-          </div>
+            ]}
+            value={weight}
+            onChange={setWeight}
+          />
         </div>
       )}
       <Field label={label}>
