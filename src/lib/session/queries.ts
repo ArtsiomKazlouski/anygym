@@ -342,11 +342,13 @@ export async function sessionWithItems(userId: string, sessionId: string) {
       item: sessionItems,
       templateItem: templateItems,
       exercise: exercises,
+      typeName: equipmentTypes.name,
       model: { id: equipmentModels.id, name: equipmentModels.name },
     })
     .from(sessionItems)
     .leftJoin(templateItems, eq(templateItems.id, sessionItems.templateItemId))
     .leftJoin(exercises, eq(exercises.id, sessionItems.exerciseId))
+    .leftJoin(equipmentTypes, eq(equipmentTypes.id, exercises.equipmentTypeId))
     .leftJoin(equipmentModels, eq(equipmentModels.id, sessionItems.equipmentModelId))
     .where(eq(sessionItems.sessionId, sessionId))
     .orderBy(sessionItems.position)

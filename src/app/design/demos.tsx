@@ -12,12 +12,12 @@ import { RowText, rowStyles } from '@/components/ui/surface'
 import { matchesQuery } from '@/lib/search'
 
 const EXERCISES = [
-  { title: 'Жим лёжа', subtitle: 'Штанга' },
-  { title: 'Жим 45°', subtitle: 'Гантели' },
-  { title: 'Тяга к поясу', subtitle: 'Нижний блок' },
+  { title: 'Жим лёжа', subtitle: 'Грудь · Штанга' },
+  { title: 'Жим 45°', subtitle: 'Грудь · Гантели' },
+  { title: 'Тяга к поясу', subtitle: 'Спина · Нижний блок' },
   {
     title: 'Разгибание ног по одной с паузой в верхней точке',
-    subtitle: 'Разгибание ног сидя',
+    subtitle: 'Квадрицепс · Разгибание ног сидя',
   },
 ]
 
@@ -78,7 +78,7 @@ export function SheetDemo() {
           header={
             <SearchInput
               aria-label="Поиск упражнения"
-              placeholder="Название или тренажёр"
+              placeholder="Название, мышца, тренажёр"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />

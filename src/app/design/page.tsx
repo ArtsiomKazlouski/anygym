@@ -181,7 +181,7 @@ export default function DesignPage() {
             <SheetDemo />
           </Sample>
           <Sample name="SearchInput">
-            <SearchInput aria-label="Поиск" placeholder="Название или тренажёр" />
+            <SearchInput aria-label="Поиск" placeholder="Название, мышца, тренажёр" />
           </Sample>
           <Sample name="Choices — вопрос с готовым ответом">
             <ChoicesDemo />

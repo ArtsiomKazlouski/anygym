@@ -8,9 +8,22 @@ import { Icon } from '@/components/ui/icon'
 import { SearchInput } from '@/components/ui/search-input'
 import { Sheet } from '@/components/ui/sheet'
 import { RowText, rowStyles } from '@/components/ui/surface'
+import { muscleTitle } from '@/lib/muscles'
 import { matchesQuery } from '@/lib/search'
 
-export type PickableExercise = { id: string; name: string; modelName: string }
+export type PickableExercise = {
+  id: string
+  name: string
+  muscleGroup: string
+  modelName: string
+}
+
+/** Мышца первой: по ней выбирают, а тренажёр отличает похожие названия. */
+const detailsOf = (e: PickableExercise) => `${muscleTitle(e.muscleGroup)} · ${e.modelName}`
+
+/** Ищется всё, что видно в строке, и ничего сверх того. */
+const matches = (e: PickableExercise, query: string) =>
+  matchesQuery(`${e.name} ${detailsOf(e)}`, query)
 
 const ROW = `w-full text-left ${rowStyles}`
 
@@ -20,11 +33,14 @@ const ROW = `w-full text-left ${rowStyles}`
  * Системный select рисует браузер: он узкий, в одну строку, и искать в нём
  * нечем. Каталог же растёт, и одно название без тренажёра ничего не говорит —
  * жим бывает на штанге, на гантелях и в машине.
+ *
+ * Порядок строк задаёт страница: частые наверху, см. byUsage.
  */
 function ExerciseSheet({
   ref,
   title,
   exercises,
+  added = [],
   notFound,
   onClose,
   children,
@@ -32,6 +48,11 @@ function ExerciseSheet({
   ref: RefObject<HTMLDialogElement | null>
   title: string
   exercises: PickableExercise[]
+  /**
+   * Уже в тренировке: в списке их нет, но на поиск лист отвечает, где они.
+   * Иначе «ничего не нашлось» подсказало бы завести такое же второй раз.
+   */
+  added?: PickableExercise[]
   /** Что делать, если нужного упражнения нет. */
   notFound: ReactNode
   onClose: () => void
@@ -39,7 +60,8 @@ function ExerciseSheet({
   children: (exercise: PickableExercise, text: ReactNode) => ReactNode
 }) {
   const [query, setQuery] = useState('')
-  const found = exercises.filter((e) => matchesQuery(`${e.name} ${e.modelName}`, query))
+  const found = exercises.filter((e) => matches(e, query))
+  const foundAdded = query.trim() ? added.filter((e) => matches(e, query)) : []
 
   return (
     <Sheet
@@ -49,14 +71,19 @@ function ExerciseSheet({
       header={
         <SearchInput
           aria-label="Поиск упражнения"
-          placeholder="Название или тренажёр"
+          placeholder="Название, мышца, тренажёр"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
       }
     >
-      {found.map((e) => children(e, <RowText full title={e.name} subtitle={e.modelName} />))}
-      {found.length === 0 && (
+      {found.map((e) => children(e, <RowText full title={e.name} subtitle={detailsOf(e)} />))}
+      {foundAdded.length > 0 && (
+        <p className="p-4 text-body text-muted">
+          Уже в тренировке: {foundAdded.map((e) => `«${e.name}»`).join(', ')}.
+        </p>
+      )}
+      {found.length === 0 && foundAdded.length === 0 && (
         <p className="p-4 text-body text-muted">Ничего не нашлось. {notFound}</p>
       )}
     </Sheet>
@@ -72,10 +99,12 @@ export function ExerciseAdder({
   action,
   sessionId,
   exercises,
+  added,
 }: {
   action: (formData: FormData) => Promise<void>
   sessionId: string
   exercises: PickableExercise[]
+  added: PickableExercise[]
 }) {
   const sheet = useRef<HTMLDialogElement>(null)
   const [open, setOpen] = useState(false)
@@ -104,6 +133,7 @@ export function ExerciseAdder({
           ref={sheet}
           title="Добавить упражнение"
           exercises={exercises}
+          added={added}
           notFound="Закрой список и нажми «Завести новое упражнение»."
           onClose={() => setOpen(false)}
         >
@@ -145,7 +175,7 @@ export function ExerciseField({
       <ChoiceButton
         label="Упражнение"
         placeholder="Выбери упражнение"
-        value={selected && { title: selected.name, subtitle: selected.modelName }}
+        value={selected && { title: selected.name, subtitle: detailsOf(selected) }}
         onClick={() => setOpen(true)}
       />
 

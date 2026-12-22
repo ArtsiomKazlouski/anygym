@@ -23,6 +23,13 @@ describe('поиск упражнения', () => {
     assert.deepEqual(find('гантел жим'), ['Жим 45° Гантели'])
   })
 
+  it('мышца из подписи под названием', () => {
+    const rows = ['Жим лёжа Грудь · Штанга', 'Сведение Грудь · Бабочка', 'Тяга Спина · Гантели']
+    const found = (query: string) => rows.filter((text) => matchesQuery(text, query))
+    assert.deepEqual(found('грудь'), rows.slice(0, 2))
+    assert.deepEqual(found('грудь штанга'), rows.slice(0, 1))
+  })
+
   it('регистр не важен', () => {
     assert.deepEqual(find('ШТАНГА'), ['Жим лёжа Штанга'])
   })

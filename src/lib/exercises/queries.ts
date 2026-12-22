@@ -1,4 +1,4 @@
-import { and, eq, sql } from 'drizzle-orm'
+import { and, countDistinct, eq, isNotNull, sql } from 'drizzle-orm'
 import { db } from '@/db'
 import { equipmentTypes, exercises, sessionItems, setLogs, workoutSessions } from '@/db/schema'
 
@@ -35,6 +35,30 @@ export async function exercisesPerMuscle(userId: string) {
     .where(and(eq(exercises.userId, userId), eq(exercises.isActive, true)))
     .groupBy(exercises.muscleGroup)
   return new Map(rows.map((r) => [r.muscleGroup as string, r.n]))
+}
+
+/**
+ * В скольких тренировках делали каждое упражнение — по всем залам, за всё время.
+ *
+ * Сделано — значит, записан хоть один рабочий подход. Считаются тренировки,
+ * а не подходы: иначе упражнение на четыре подхода обогнало бы то, что делают
+ * чаще, но по два. Чего не делали ни разу, в ответе нет.
+ */
+export async function exerciseUsage(userId: string) {
+  const rows = await db
+    .select({ id: sessionItems.exerciseId, n: countDistinct(sessionItems.sessionId) })
+    .from(sessionItems)
+    .innerJoin(workoutSessions, eq(workoutSessions.id, sessionItems.sessionId))
+    .innerJoin(setLogs, eq(setLogs.sessionItemId, sessionItems.id))
+    .where(
+      and(
+        eq(workoutSessions.userId, userId),
+        eq(setLogs.kind, 'working'),
+        isNotNull(sessionItems.exerciseId),
+      ),
+    )
+    .groupBy(sessionItems.exerciseId)
+  return new Map(rows.map((r) => [r.id as string, r.n]))
 }
 
 /**

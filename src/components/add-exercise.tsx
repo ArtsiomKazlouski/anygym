@@ -21,18 +21,26 @@ type EquipmentType = { id: string; name: string }
 export function AddExercise({
   sessionId,
   exercises,
+  added,
   types,
   muscleCounts,
 }: {
   sessionId: string
+  /** Что можно добавить: упражнения этого зала, которых в тренировке ещё нет. */
   exercises: PickableExercise[]
+  added: PickableExercise[]
   types: EquipmentType[]
   muscleCounts: Map<string, number>
 }) {
   return (
     <>
       {exercises.length > 0 && (
-        <ExerciseAdder action={addSessionItem} sessionId={sessionId} exercises={exercises} />
+        <ExerciseAdder
+          action={addSessionItem}
+          sessionId={sessionId}
+          exercises={exercises}
+          added={added}
+        />
       )}
 
       <AddDisclosure label="Завести новое упражнение">

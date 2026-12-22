@@ -8,7 +8,8 @@ import { Page } from '@/components/ui/page'
 import { List } from '@/components/ui/surface'
 import { requireUser } from '@/lib/access'
 import { dayTimeLong } from '@/lib/dates'
-import { exercisesPerMuscle } from '@/lib/exercises/queries'
+import { exerciseUsage, exercisesPerMuscle } from '@/lib/exercises/queries'
+import { byUsage } from '@/lib/exercises/usage'
 import {
   exercisesInGym,
   modelsOfTypeInGym,
@@ -25,11 +26,38 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
   const data = await sessionWithItems(userId, id)
   if (!data) redirect('/')
 
-  const [addable, types, muscleCounts] = await Promise.all([
+  const [inGym, usage, types, muscleCounts] = await Promise.all([
     exercisesInGym(userId, data.session.gymId),
+    exerciseUsage(userId),
     typesInGym(userId, data.session.gymId),
     exercisesPerMuscle(userId),
   ])
+
+  // Что уже стоит в тренировке, второй раз не предлагаем: лишний подход
+  // добавляется в самом пункте. Берём из пунктов, а не из упражнений зала:
+  // план мог поставить и то, для чего здесь нет тренажёра.
+  const added = new Map(
+    data.items.flatMap(({ exercise, typeName }) =>
+      exercise
+        ? [
+            [
+              exercise.id,
+              {
+                id: exercise.id,
+                name: exercise.name,
+                muscleGroup: exercise.muscleGroup,
+                modelName: typeName ?? '',
+              },
+            ] as const,
+          ]
+        : [],
+    ),
+  )
+  const addable = byUsage(
+    inGym.filter((e) => !added.has(e.id)),
+    usage,
+  )
+
   // Порядок строго по плану: пункт не должен прыгать по списку от смены статуса.
   // «Занято» и так уводит его в конец, меняя позицию.
   const sorted = [...data.items].sort((a, b) => a.item.position - b.item.position)
@@ -110,6 +138,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
         <AddExercise
           sessionId={data.session.id}
           exercises={addable}
+          added={[...added.values()]}
           types={types}
           muscleCounts={muscleCounts}
         />

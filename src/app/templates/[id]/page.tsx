@@ -20,13 +20,19 @@ import {
 import { templateWithItems } from '@/lib/templates/queries'
 import { MUSCLES, muscleTitle } from '@/lib/muscles'
 import { leadToInput } from '@/lib/exercises/lead'
+import { exerciseUsage } from '@/lib/exercises/queries'
+import { byUsage } from '@/lib/exercises/usage'
 
 export default async function TemplatePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const userId = await requireUser()
 
-  const data = await templateWithItems(userId, id)
+  const [data, usage] = await Promise.all([
+    templateWithItems(userId, id),
+    exerciseUsage(userId),
+  ])
   if (!data) redirect('/templates')
+  const catalog = byUsage(data.catalog, usage)
 
   // Сколько рабочих подходов план даёт каждой мышце. Вопрос «не много ли
   // бицепса и совсем ли нет спины» задаётся при планировании, а не постфактум,
@@ -124,13 +130,14 @@ export default async function TemplatePage({ params }: { params: Promise<{ id: s
                     templateId={data.template.id}
                     item={item}
                     exercise={
-                      data.catalog.find((e) => e.id === exercise.id) ?? {
+                      catalog.find((e) => e.id === exercise.id) ?? {
                         id: exercise.id,
                         name: exercise.name,
+                        muscleGroup: exercise.muscleGroup,
                         modelName: 'Убрано из «Упражнений»',
                       }
                     }
-                    catalog={data.catalog}
+                    catalog={catalog}
                     submitLabel="Сохранить пункт"
                   />
                 </DisclosureRow>
@@ -140,7 +147,7 @@ export default async function TemplatePage({ params }: { params: Promise<{ id: s
         )}
 
         <AddDisclosure label="Добавить упражнение">
-          {data.catalog.length === 0 ? (
+          {catalog.length === 0 ? (
             <p className="text-body text-muted">
               Сначала заведи упражнения — в разделе{' '}
               <Link href="/exercises" className="font-medium text-accent">
@@ -154,7 +161,7 @@ export default async function TemplatePage({ params }: { params: Promise<{ id: s
                 key={data.items.length}
                 action={addTemplateItem}
                 templateId={data.template.id}
-                catalog={data.catalog}
+                catalog={catalog}
                 submitLabel="Добавить"
               />
               <p className="mt-3 text-caption text-muted">
