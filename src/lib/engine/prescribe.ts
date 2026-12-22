@@ -79,15 +79,7 @@ export type SetPlan = {
   role: SetRole
   weight: SnappedWeight
   reps: readonly [number, number]
-  /** Доля от рабочего веса. Есть только у ступеней подводки. */
-  percent?: number
 }
-
-/**
- * Ниже этой доли ступень не считается показательной: подход пустым грифом
- * на 20% ничего не говорит о том, каким будет твой верх сегодня.
- */
-export const RE_ANCHOR_MIN_PERCENT = 0.5
 
 export type Prescription = {
   /** Рабочий вес — на нём висит прогрессия. null = истории нет. */
@@ -231,14 +223,7 @@ function buildSets(ctx: PrescribeContext, top: SnappedWeight): SetPlan[] {
 
     // Повторы на подводке те же, что в упражнении. Считать их отдельно значит
     // решать за человека, как ему разминаться, — а этого приложение не знает.
-    plan.push({
-      role: 'ramp',
-      weight,
-      reps: [repMin, repMax],
-      // Доля от рабочего веса нужна пересчёту (reanchorRamp): по лёгкой
-      // ступени судить о рабочем весе нельзя.
-      percent: weight.weightKg / top.weightKg,
-    })
+    plan.push({ role: 'ramp', weight, reps: [repMin, repMax] })
   }
 
   for (let i = 0; i < Math.max(1, ctx.sets ?? 3) + (ctx.extraSets ?? 0); i++) {
@@ -413,36 +398,6 @@ export function nextSet(args: {
 }
 
 /**
- * Пересчёт остатка рампы под фактически поставленный вес.
- *
- * Ты поставил не то, что предложено — значит сегодня рампа идёт по другой
- * траектории, и остаток должен поехать вместе с ней. Ступени ниже
- * RE_ANCHOR_MIN_PERCENT ничего не пересчитывают: подход пустым грифом
- * не говорит о том, каким будет твой верх.
- */
-export function reanchorRamp(args: {
-  sets: SetPlan[]
-  doneIndex: number
-  actualKg: number
-  grid: WeightGrid
-}): { sets: SetPlan[]; scale: number } {
-  const { sets, doneIndex, actualKg, grid } = args
-  const done = sets[doneIndex]
-  const planned = done?.weight.weightKg ?? 0
-
-  if (done?.percent == null || done.percent < RE_ANCHOR_MIN_PERCENT) return { sets, scale: 1 }
-  if (planned <= 0 || Math.abs(actualKg - planned) < 1e-6) return { sets, scale: 1 }
-
-  const scale = actualKg / planned
-  return {
-    sets: sets.map((s, i) =>
-      i <= doneIndex ? s : { ...s, weight: snapKg(s.weight.weightKg * scale, grid, 'nearest') },
-    ),
-    scale,
-  }
-}
-
-/**
  * Срезает остаток упражнения, если подводящий дался тяжелее ожидаемого.
  *
  * Это и есть «переходим выше или нет»: подводка существует затем, чтобы
@@ -451,20 +406,20 @@ export function reanchorRamp(args: {
  *
  * Срезается рабочий вес — и сразу для всех оставшихся рабочих подходов:
  * если 80 пошло на пределе, то 90 не станет легче к третьему подходу.
+ *
+ * Сделанный подход в sets — с фактическим весом, а не с предложенным: ступень
+ * выше отсчитывается от того, что поднято. Поднятое бывает и не легче рабочего
+ * веса — нужную гантель заняли, — и тогда срезать нечего.
  */
 export function capRamp(args: {
   sets: SetPlan[]
   doneIndex: number
   feedback: SetFeedback
   grid: WeightGrid
-  /** Фактический вес сделанного подхода, если он отличается от плана. */
-  doneKg?: number
 }): { remaining: SetPlan[]; note?: string } {
   const { sets, doneIndex, feedback, grid } = args
   const rest = sets.slice(doneIndex + 1)
   if (rest.length === 0) return { remaining: [] }
-
-  const doneKg = args.doneKg ?? sets[doneIndex].weight.weightKg
 
   if (feedback === 'failed') {
     return {
@@ -478,9 +433,8 @@ export function capRamp(args: {
   const working = rest.filter((x) => x.role === 'working')
   if (working.length === 0) return { remaining: rest }
 
-  const capKg = stepKg(doneKg, grid, 1).weightKg
-  const topKg = Math.min(capKg, working[working.length - 1].weight.weightKg)
-  const top = snapKg(topKg, grid, 'nearest')
+  const top = stepKg(sets[doneIndex].weight.weightKg, grid, 1)
+  if (top.weightKg >= working[0].weight.weightKg) return { remaining: rest }
 
   // Рабочие подходы остаются всегда — иначе за упражнение не зацепится
   // прогрессия. Подводящие, которые после среза оказались не легче рабочего

@@ -5,15 +5,14 @@ import {
   type Prescription,
   type SetPlan,
   type WeightGrid,
-  capRamp,
   nextSet,
   prescribe,
-  reanchorRamp,
   snapKg,
 } from '@/lib/engine'
 import { MODEL_COLUMNS, photoUrl } from '@/lib/equipment/columns'
 import { resolveGrid } from './grid'
 import { daysSinceMuscle, lastSessionSets, painRecent, setupFor } from './queries'
+import { remainingPlan } from './remaining'
 
 type LoggedRow = typeof setLogs.$inferSelect
 
@@ -168,68 +167,18 @@ export async function buildItemPlan(args: {
     }
   }
 
-  const done = args.logged.length
-  const previous = done > 0 ? args.logged[done - 1] : null
-  const previousPlan = done > 0 ? prescription.sets[done - 1] : null
-
-  // Поставил не тот вес, что предложен — остаток подводки едет пропорционально.
-  let effective = prescription.sets
-  if (previous && previousPlan) {
-    const re = reanchorRamp({
-      sets: prescription.sets,
-      doneIndex: done - 1,
-      actualKg: previous.weightKg,
-      grid,
-    })
-    effective = re.sets
-    if (re.scale !== 1) {
-      notes.push(
-        `Ты поставил ${previous.weight} вместо ${previousPlan.weight.weight} — остаток пересчитан`,
-      )
-    }
-  }
-
-  let remaining = effective.slice(done)
-
-  if (previous?.feedback) {
-    if (previous.kind === 'ramp') {
-      // Подводящий дался тяжелее ожидаемого — срезаем остаток рампы.
-      const capped = capRamp({
-        sets: effective,
-        doneIndex: done - 1,
-        feedback: previous.feedback,
-        grid,
-        doneKg: previous.weightKg,
-      })
-      remaining = capped.remaining
-      if (capped.note) notes.push(capped.note)
-    } else if (previous.kind === 'working' && remaining.length > 0) {
-      // Прямая схема: вес следующего подхода ведёт фидбек предыдущего.
-      const nx = nextSet({
-        currentKg: previous.weightKg,
-        feedback: previous.feedback,
-        grid,
-        preDeloadKg: prescription.preDeloadKg,
-        pain: previous.painZone != null,
-        reps: previous.reps,
-        repMin: args.repMin,
-        repMax: args.repMax,
-      })
-      if (nx.note) notes.push(nx.note)
-      if (nx.action === 'stop_or_reduce') {
-        remaining = [{ ...remaining[0], weight: nx.weight }]
-      } else {
-        remaining = remaining.map((s, i) => (i === 0 ? { ...s, weight: nx.weight } : s))
-      }
-    }
-  }
+  const rest = remainingPlan({
+    prescription,
+    logged: args.logged,
+    grid,
+    repMin: args.repMin,
+    repMax: args.repMax,
+  })
 
   return {
     ...base,
+    ...rest,
     manualEntry: false,
-    planned: [...effective.slice(0, done), ...remaining],
-    current: remaining[0] ?? null,
-    upcoming: remaining.slice(1),
-    notes,
+    notes: [...notes, ...rest.notes],
   }
 }

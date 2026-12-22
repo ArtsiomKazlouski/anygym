@@ -33,7 +33,6 @@ export {
   DELOAD_TABLE,
   PAIN_BACKOFF_FACTOR,
   RESET_AFTER_DAYS,
-  RE_ANCHOR_MIN_PERCENT,
   baseFromLastSession,
   capRamp,
   deloadFactor,
@@ -41,5 +40,4 @@ export {
   isFailed,
   nextSet,
   prescribe,
-  reanchorRamp,
 } from './prescribe.ts'
