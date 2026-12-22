@@ -1,8 +1,7 @@
 import type { WeightGrid } from '@/lib/engine'
-import type { equipmentModels, gymEquipment } from '@/db/schema'
+import type { gymEquipment } from '@/db/schema'
+import type { ModelCard } from '@/lib/equipment/columns'
 
-// Байты фото сюда не приезжают: их не выбирают запросы (см. MODEL_COLUMNS).
-type Model = Omit<typeof equipmentModels.$inferSelect, 'photo' | 'photoMime'>
 type Instance = typeof gymEquipment.$inferSelect
 
 /**
@@ -12,7 +11,10 @@ type Instance = typeof gymEquipment.$inferSelect
  * один и тот же модельный ряд бывает со стеком в фунтах, а гантельный ряд
  * у каждого зала свой.
  */
-export function resolveGrid(model: Model, instance?: Instance | null): WeightGrid {
+export function resolveGrid(
+  model: Omit<ModelCard, 'hasPhoto'>,
+  instance?: Instance | null,
+): WeightGrid {
   return {
     units: instance?.unitsOverride ?? model.units,
     step: instance?.stepOverride ?? model.step,

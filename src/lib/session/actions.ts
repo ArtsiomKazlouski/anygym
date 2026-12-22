@@ -1,23 +1,48 @@
 'use server'
 
-import { and, eq, sql } from 'drizzle-orm'
+import { and, eq, inArray, ne, sql } from 'drizzle-orm'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
-import { auth } from '@/auth'
 import { db } from '@/db'
 import {
   equipmentModels,
   exercises,
   gymEquipment,
+  prescriptionSource,
   sessionItems,
+  setFeedback,
+  setKind,
   setLogs,
   templateItems,
   workoutSessions,
 } from '@/db/schema'
+import {
+  ownedExercise,
+  ownedGym,
+  ownedSession,
+  ownedSessionItem,
+  ownedTemplate,
+  ownedType,
+  requireUser,
+} from '@/lib/access'
 import { lowestWeight, toKg } from '@/lib/engine'
-import type { MuscleCode } from '@/lib/muscles'
-import { leadFrom, rangeFromTarget } from '@/lib/templates/parse'
-import { resolveGrid } from './grid'
+import { exerciseFrom } from '@/lib/exercises/fields'
+import { rangeFromTarget } from '@/lib/exercises/target'
+import { num, oneOf, str } from '@/lib/form'
+import { equipmentInGym, modelsOfTypeInGym } from './queries'
+
+const DEFAULT_SETS = 3
+
+/**
+ * Обновляет тренировку и главную.
+ *
+ * Жест «назад» достаёт главную из памяти браузера — без этого там остались бы
+ * прошлая тренировка, старый счёт подходов и прошлый зал.
+ */
+function revalidateSession(sessionId: string) {
+  revalidatePath(`/session/${sessionId}`)
+  revalidatePath('/')
+}
 
 /**
  * Единственное исполнение типа, стоящее в этом зале, — или null, если его там
@@ -27,82 +52,105 @@ import { resolveGrid } from './grid'
  * Когда их два, выбор делается в зале, глядя на машину, — приложение угадать
  * не может и не пытается.
  */
-async function soleModelInGym(exerciseId: string, gymId: string): Promise<string | null> {
+async function soleModelInGym(typeId: string, gymId: string): Promise<string | null> {
   const rows = await db
     .select({ id: equipmentModels.id })
-    .from(exercises)
-    .innerJoin(equipmentModels, eq(equipmentModels.typeId, exercises.equipmentTypeId))
+    .from(equipmentModels)
     .innerJoin(
       gymEquipment,
       and(eq(gymEquipment.equipmentModelId, equipmentModels.id), eq(gymEquipment.gymId, gymId)),
     )
-    .where(and(eq(exercises.id, exerciseId), eq(gymEquipment.isActive, true)))
+    .where(and(eq(equipmentModels.typeId, typeId), eq(gymEquipment.isActive, true)))
     .limit(2)
   return rows.length === 1 ? rows[0].id : null
 }
 
-async function requireUser() {
-  const session = await auth()
-  const id = session?.user?.id
-  if (!id) redirect('/signin')
-  return id
+/** Записанное сделано; пустой пункт получает статус, который ему назначили. */
+const doneIfLogged = (otherwise: 'pending' | 'skipped') =>
+  sql`case when exists (
+    select 1 from ${setLogs} where ${setLogs.sessionItemId} = ${sessionItems.id}
+  ) then 'done'::session_item_status else ${otherwise}::session_item_status end`
+
+/**
+ * Делает пункт текущим.
+ *
+ * Текущий в тренировке один, поэтому прежний возвращается в очередь — но если
+ * в нём есть подходы, он сделан, а не «ожидает»: иначе переход по списку стирал
+ * бы результат.
+ */
+async function activate(item: { id: string; sessionId: string }) {
+  await db.batch([
+    db
+      .update(sessionItems)
+      .set({ status: doneIfLogged('pending') })
+      .where(
+        and(
+          eq(sessionItems.sessionId, item.sessionId),
+          eq(sessionItems.status, 'active'),
+          ne(sessionItems.id, item.id),
+        ),
+      ),
+    db.update(sessionItems).set({ status: 'active' }).where(eq(sessionItems.id, item.id)),
+  ])
 }
 
-/** Проверяет, что пункт принадлежит пользователю, и заодно отдаёт сессию. */
-async function ownedItem(userId: string, itemId: string) {
-  const [row] = await db
-    .select({ item: sessionItems, session: workoutSessions })
-    .from(sessionItems)
-    .innerJoin(workoutSessions, eq(workoutSessions.id, sessionItems.sessionId))
-    .where(and(eq(sessionItems.id, itemId), eq(workoutSessions.userId, userId)))
-  if (!row) throw new Error('Пункт не найден')
-  return row
+async function loggedCount(itemId: string): Promise<number> {
+  const [{ n }] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(setLogs)
+    .where(eq(setLogs.sessionItemId, itemId))
+  return n
 }
 
 export async function startSession(formData: FormData) {
   const userId = await requireUser()
-  const gymId = String(formData.get('gymId') ?? '')
-  const templateId = String(formData.get('templateId') ?? '')
-  if (!gymId) throw new Error('Не выбран зал')
+  const gym = await ownedGym(userId, str(formData, 'gymId'))
+  const templateId = str(formData, 'templateId')
+  const template = templateId ? await ownedTemplate(userId, templateId) : null
 
-  const [session] = await db
+  // Целевые повторы живут на упражнении, поэтому берём их оттуда и кладём
+  // в пункт сессии снимком: изменение цели не должно задним числом
+  // переписывать уже проведённые тренировки.
+  const items = template
+    ? await db
+        .select({
+          item: templateItems,
+          targetReps: exercises.targetReps,
+          typeId: exercises.equipmentTypeId,
+        })
+        .from(templateItems)
+        .innerJoin(exercises, eq(exercises.id, templateItems.exerciseId))
+        .where(eq(templateItems.templateId, template.id))
+        .orderBy(templateItems.position)
+    : []
+  const models = await Promise.all(items.map(({ typeId }) => soleModelInGym(typeId, gym.id)))
+
+  // Одной транзакцией: иначе обрыв связи оставлял бы тренировку без упражнений.
+  const id = crypto.randomUUID()
+  const insertSession = db
     .insert(workoutSessions)
-    .values({ userId, gymId, templateId: templateId || null })
-    .returning()
-
-  if (templateId) {
-    // Целевые повторы живут на упражнении, поэтому берём их оттуда и кладём
-    // в пункт сессии снимком: изменение цели не должно задним числом
-    // переписывать уже проведённые тренировки.
-    const items = await db
-      .select({ item: templateItems, targetReps: exercises.targetReps })
-      .from(templateItems)
-      .innerJoin(exercises, eq(exercises.id, templateItems.exerciseId))
-      .where(eq(templateItems.templateId, templateId))
-      .orderBy(templateItems.position)
-
-    if (items.length > 0) {
-      const models = await Promise.all(
-        items.map(({ item }) => soleModelInGym(item.exerciseId, gymId)),
-      )
-      await db.insert(sessionItems).values(
+    .values({ id, userId, gymId: gym.id, templateId: template?.id ?? null })
+  if (items.length === 0) {
+    await insertSession
+  } else {
+    await db.batch([
+      insertSession,
+      db.insert(sessionItems).values(
         items.map(({ item, targetReps }, i) => ({
-          sessionId: session.id,
+          sessionId: id,
           position: item.position,
           templateItemId: item.id,
           exerciseId: item.exerciseId,
           equipmentModelId: models[i],
           targetSets: item.sets,
-          ...rangeFromTarget(targetReps ?? DEFAULT_TARGET_REPS),
+          ...rangeFromTarget(targetReps),
         })),
-      )
-    }
+      ),
+    ])
   }
 
-  // Жест «назад» достаёт главную из памяти браузера — без этого там остались бы
-  // прошлая тренировка и прошлый зал.
   revalidatePath('/')
-  redirect(`/session/${session.id}`)
+  redirect(`/session/${id}`)
 }
 
 /**
@@ -114,62 +162,45 @@ export async function startSession(formData: FormData) {
  */
 export async function pickModel(formData: FormData) {
   const userId = await requireUser()
-  const itemId = String(formData.get('itemId') ?? '')
-  const equipmentModelId = String(formData.get('equipmentModelId') ?? '')
-  if (!equipmentModelId) throw new Error('Не выбран тренажёр')
-  const { item } = await ownedItem(userId, itemId)
-
-  const [{ n }] = await db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(setLogs)
-    .where(eq(setLogs.sessionItemId, item.id))
-  if (n > 0) {
+  const { item, session } = await ownedSessionItem(userId, str(formData, 'itemId'))
+  if (!item.exerciseId) throw new Error('Упражнение не выбрано')
+  if ((await loggedCount(item.id)) > 0) {
     throw new Error('Подходы уже записаны — удали их, если нужно сменить тренажёр')
   }
 
+  // Только из того, что предлагает экран: свой, этого типа, стоит в этом зале.
+  const exercise = await ownedExercise(userId, item.exerciseId)
+  const models = await modelsOfTypeInGym(userId, exercise.equipmentTypeId, session.gymId)
+  const model = models.find((m) => m.id === str(formData, 'equipmentModelId'))
+  if (!model) throw new Error('Такого тренажёра в этом зале нет')
+
   await db
     .update(sessionItems)
-    .set({ equipmentModelId, status: 'active' })
+    .set({ equipmentModelId: model.id })
     .where(eq(sessionItems.id, item.id))
-
-  revalidatePath(`/session/${item.sessionId}`)
+  await activate(item)
+  revalidateSession(item.sessionId)
 }
 
 export async function logSet(formData: FormData) {
   const userId = await requireUser()
-  const itemId = String(formData.get('itemId') ?? '')
-  const { item, session } = await ownedItem(userId, itemId)
+  const { item, session } = await ownedSessionItem(userId, str(formData, 'itemId'))
   if (!item.exerciseId) throw new Error('Упражнение не выбрано')
   if (!item.equipmentModelId) throw new Error('Не выбрано, на чём делаешь')
 
-  const kind = String(formData.get('kind') ?? 'working') as 'warmup' | 'ramp' | 'working'
-  const weight = Number(formData.get('weight'))
-  const reps = Number(formData.get('reps'))
-  const feedbackRaw = String(formData.get('feedback') ?? '')
-  const painZone = String(formData.get('painZone') ?? '').trim() || null
-  const prescribed = formData.get('prescribedKg')
-  const source = String(formData.get('source') ?? '') || null
+  const equipment = await equipmentInGym(item.equipmentModelId, session.gymId)
+  if (!equipment) throw new Error('Тренажёр не найден')
+  const { grid } = equipment
 
-  if (!Number.isFinite(reps) || reps <= 0) throw new Error('Некорректные повторы')
-
-  const [model] = await db
-    .select()
-    .from(equipmentModels)
-    .where(eq(equipmentModels.id, item.equipmentModelId))
-
-  const [instance] = await db
-    .select()
-    .from(gymEquipment)
-    .where(
-      and(eq(gymEquipment.gymId, session.gymId), eq(gymEquipment.equipmentModelId, model.id)),
-    )
-
-  const grid = resolveGrid(model, instance)
+  const kind = oneOf(formData, 'kind', setKind.enumValues) ?? 'working'
+  const weight = num(formData, 'weight')
+  const reps = num(formData, 'reps')
+  if (reps == null || reps < 1) throw new Error('Некорректные повторы')
 
   // Границу задаёт железка, а не знак числа. Ноль — это работа со своим весом,
   // а минус тридцать на гравитроне — противовес, который помогает подтянуться.
   // Отвергаем только то, чего машина физически не умеет.
-  if (!Number.isFinite(weight) || weight < lowestWeight(grid) - 1e-9) {
+  if (weight == null || weight < lowestWeight(grid) - 1e-9) {
     throw new Error('Некорректный вес')
   }
 
@@ -185,75 +216,61 @@ export async function logSet(formData: FormData) {
     weight,
     units: grid.units,
     weightKg: toKg(weight, grid.units),
-    reps,
+    reps: Math.round(reps),
     // Фидбек собирается и на подводящих: по нему срезается остаток рампы.
     // В прогрессии они всё равно не участвуют — та смотрит только на kind='working'.
-    feedback: kind !== 'warmup' && feedbackRaw ? (feedbackRaw as never) : null,
-    painZone,
-    prescribedWeightKg: prescribed ? Number(prescribed) : null,
-    prescriptionSource: source ? (source as never) : null,
+    feedback: kind === 'warmup' ? null : oneOf(formData, 'feedback', setFeedback.enumValues),
+    painZone: str(formData, 'painZone') || null,
+    prescribedWeightKg: num(formData, 'prescribedKg'),
+    prescriptionSource: oneOf(formData, 'source', prescriptionSource.enumValues),
   })
 
-  if (item.status === 'pending') {
-    await db.update(sessionItems).set({ status: 'active' }).where(eq(sessionItems.id, item.id))
-  }
-
-  revalidatePath(`/session/${item.sessionId}`)
+  if (item.status === 'pending') await activate(item)
+  revalidateSession(item.sessionId)
 }
 
 export async function deleteSet(formData: FormData) {
   const userId = await requireUser()
-  const setId = String(formData.get('setId') ?? '')
-
   const [row] = await db
-    .select({ set: setLogs, item: sessionItems })
+    .select({ id: setLogs.id, sessionId: sessionItems.sessionId })
     .from(setLogs)
     .innerJoin(sessionItems, eq(sessionItems.id, setLogs.sessionItemId))
     .innerJoin(workoutSessions, eq(workoutSessions.id, sessionItems.sessionId))
-    .where(and(eq(setLogs.id, setId), eq(workoutSessions.userId, userId)))
+    .where(and(eq(setLogs.id, str(formData, 'setId')), eq(workoutSessions.userId, userId)))
   if (!row) throw new Error('Подход не найден')
 
-  await db.delete(setLogs).where(eq(setLogs.id, setId))
-  revalidatePath(`/session/${row.item.sessionId}`)
+  await db.delete(setLogs).where(eq(setLogs.id, row.id))
+  revalidateSession(row.sessionId)
 }
 
-const DEFAULT_SETS = 3
-const DEFAULT_TARGET_REPS = 12
+/** Пункт для упражнения, которое добавляют на ходу: последним и с обычным числом подходов. */
+async function itemOnTheGo(
+  session: { id: string; gymId: string },
+  exercise: { id: string; equipmentTypeId: string; targetReps: number },
+) {
+  const [{ max }] = await db
+    .select({ max: sql<number>`coalesce(max(${sessionItems.position}), -1)` })
+    .from(sessionItems)
+    .where(eq(sessionItems.sessionId, session.id))
+
+  return {
+    sessionId: session.id,
+    position: max + 1,
+    exerciseId: exercise.id,
+    equipmentModelId: await soleModelInGym(exercise.equipmentTypeId, session.gymId),
+    targetSets: DEFAULT_SETS,
+    ...rangeFromTarget(exercise.targetReps),
+  }
+}
 
 /** Добавляет упражнение в идущую тренировку, не трогая шаблон. */
 export async function addSessionItem(formData: FormData) {
   const userId = await requireUser()
-  const sessionId = String(formData.get('sessionId') ?? '')
-  const exerciseId = String(formData.get('exerciseId') ?? '')
-  if (!exerciseId) throw new Error('Не выбрано упражнение')
+  const session = await ownedSession(userId, str(formData, 'sessionId'))
+  const exercise = await ownedExercise(userId, str(formData, 'exerciseId'))
 
-  const [session] = await db
-    .select()
-    .from(workoutSessions)
-    .where(and(eq(workoutSessions.id, sessionId), eq(workoutSessions.userId, userId)))
-  if (!session) throw new Error('Тренировка не найдена')
-
-  const [exercise] = await db
-    .select()
-    .from(exercises)
-    .where(and(eq(exercises.id, exerciseId), eq(exercises.userId, userId)))
-  if (!exercise) throw new Error('Упражнение не найдено')
-
-  const [{ max }] = await db
-    .select({ max: sql<number>`coalesce(max(${sessionItems.position}), -1)` })
-    .from(sessionItems)
-    .where(eq(sessionItems.sessionId, sessionId))
-
-  await db.insert(sessionItems).values({
-    sessionId,
-    position: max + 1,
-    exerciseId: exercise.id,
-    equipmentModelId: await soleModelInGym(exercise.id, session.gymId),
-    targetSets: DEFAULT_SETS,
-    ...rangeFromTarget(exercise.targetReps ?? DEFAULT_TARGET_REPS),
-  })
-
-  revalidatePath(`/session/${sessionId}`)
+  await db.insert(sessionItems).values(await itemOnTheGo(session, exercise))
+  revalidateSession(session.id)
 }
 
 /**
@@ -264,40 +281,15 @@ export async function addSessionItem(formData: FormData) {
  */
 export async function createExerciseAndAdd(formData: FormData) {
   const userId = await requireUser()
-  const sessionId = String(formData.get('sessionId') ?? '')
-  const name = String(formData.get('name') ?? '').trim()
-  const muscleGroup = String(formData.get('muscleGroup') ?? '') as MuscleCode
-  const equipmentTypeId = String(formData.get('equipmentTypeId') ?? '')
+  const session = await ownedSession(userId, str(formData, 'sessionId'))
+  const fields = exerciseFrom(formData)
+  await ownedType(userId, fields.equipmentTypeId)
 
-  if (!name) throw new Error('Нужно название упражнения')
-  if (!muscleGroup || !equipmentTypeId) {
-    throw new Error('Не выбраны мышечная группа или тип тренажёра')
-  }
-
-  const lead = leadFrom(
-    String(formData.get('lead') ?? ''),
-    String(formData.get('leadMode') ?? ''),
-  )
-  if (lead.error) throw new Error(lead.error)
-
-  const targetReps = Number(String(formData.get('targetReps') ?? '').trim())
-  const [exercise] = await db
-    .insert(exercises)
-    .values({
-      userId,
-      name,
-      muscleGroup,
-      equipmentTypeId,
-      targetReps: Number.isFinite(targetReps) && targetReps > 0 ? Math.round(targetReps) : 12,
-      leadKg: lead.leadKg,
-      leadPercents: lead.leadPercents,
-    })
-    .returning()
-
-  const next = new FormData()
-  next.set('sessionId', sessionId)
-  next.set('exerciseId', exercise.id)
-  await addSessionItem(next)
+  const exercise = { id: crypto.randomUUID(), userId, ...fields }
+  const item = await itemOnTheGo(session, exercise)
+  await db.batch([db.insert(exercises).values(exercise), db.insert(sessionItems).values(item)])
+  revalidatePath('/exercises')
+  revalidateSession(session.id)
 }
 
 /**
@@ -308,55 +300,48 @@ export async function createExerciseAndAdd(formData: FormData) {
  * приходятся разные движения, и жим вместо сведения это не замена.
  *
  * Только пока по пункту ничего не записано: у начатого упражнения есть подходы,
- * и удаление молча стёрло бы их. Для такого случая есть «Пропустить» — оно
- * сохраняет факт, что упражнение планировалось и не было сделано.
+ * и удаление молча стёрло бы их.
  */
 export async function removeSessionItem(formData: FormData) {
   const userId = await requireUser()
-  const itemId = String(formData.get('itemId') ?? '')
-  const { item } = await ownedItem(userId, itemId)
-
-  const [{ n }] = await db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(setLogs)
-    .where(eq(setLogs.sessionItemId, item.id))
-  if (n > 0) throw new Error('По упражнению есть подходы — используй «Пропустить»')
+  const { item } = await ownedSessionItem(userId, str(formData, 'itemId'))
+  if ((await loggedCount(item.id)) > 0) {
+    throw new Error('По упражнению есть подходы — сначала удали их')
+  }
 
   await db.delete(sessionItems).where(eq(sessionItems.id, item.id))
-  revalidatePath(`/session/${item.sessionId}`)
+  revalidateSession(item.sessionId)
 }
 
 /** Ещё один подход сверх плана — план пункта растёт на единицу. */
 export async function addSet(formData: FormData) {
   const userId = await requireUser()
-  const itemId = String(formData.get('itemId') ?? '')
-  const { item } = await ownedItem(userId, itemId)
+  const { item } = await ownedSessionItem(userId, str(formData, 'itemId'))
 
   await db
     .update(sessionItems)
-    .set({ extraSets: item.extraSets + 1, status: 'active' })
+    .set({ extraSets: sql`${sessionItems.extraSets} + 1` })
     .where(eq(sessionItems.id, item.id))
-
-  revalidatePath(`/session/${item.sessionId}`)
+  await activate(item)
+  revalidateSession(item.sessionId)
 }
 
 /**
  * Переводит внимание на этот пункт.
  *
  * Заменяет и «вернуться к отложенному», и попытки переставлять упражнения
- * местами: к любому можно просто перейти тапом. Активным может быть только
- * один пункт, поэтому прежний возвращается в очередь.
+ * местами: к любому можно просто перейти тапом.
  */
 export async function focusItem(formData: FormData) {
   const userId = await requireUser()
-  const itemId = String(formData.get('itemId') ?? '')
-  const { item, session } = await ownedItem(userId, itemId)
+  const { item, session } = await ownedSessionItem(userId, str(formData, 'itemId'))
 
   // Пункт мог остаться без тренажёра: его завели в зале уже после старта
   // тренировки. Если исполнение в зале одно — проставляем на месте, нечего
   // спрашивать о том, у чего один ответ.
   if (!item.equipmentModelId && item.exerciseId) {
-    const sole = await soleModelInGym(item.exerciseId, session.gymId)
+    const exercise = await ownedExercise(userId, item.exerciseId)
+    const sole = await soleModelInGym(exercise.equipmentTypeId, session.gymId)
     if (sole) {
       await db
         .update(sessionItems)
@@ -365,26 +350,14 @@ export async function focusItem(formData: FormData) {
     }
   }
 
-  // Прежний активный возвращается в очередь — но если в нём есть подходы,
-  // он сделан, а не «ожидает»: иначе переход по списку стирал бы результат.
-  await db
-    .update(sessionItems)
-    .set({
-      status: sql`case when exists (
-        select 1 from ${setLogs} where ${setLogs.sessionItemId} = ${sessionItems.id}
-      ) then 'done'::session_item_status else 'pending'::session_item_status end`,
-    })
-    .where(and(eq(sessionItems.sessionId, item.sessionId), eq(sessionItems.status, 'active')))
-
-  await db.update(sessionItems).set({ status: 'active' }).where(eq(sessionItems.id, item.id))
-  revalidatePath(`/session/${item.sessionId}`)
+  await activate(item)
+  revalidateSession(item.sessionId)
 }
 
 /** Занято: пункт уезжает в конец, к нему предложим вернуться позже. */
 export async function deferItem(formData: FormData) {
   const userId = await requireUser()
-  const itemId = String(formData.get('itemId') ?? '')
-  const { item } = await ownedItem(userId, itemId)
+  const { item } = await ownedSessionItem(userId, str(formData, 'itemId'))
 
   const [{ max }] = await db
     .select({ max: sql<number>`coalesce(max(${sessionItems.position}), 0)` })
@@ -395,16 +368,15 @@ export async function deferItem(formData: FormData) {
     .update(sessionItems)
     .set({ status: 'deferred', position: max + 1, deferredCount: item.deferredCount + 1 })
     .where(eq(sessionItems.id, item.id))
-
-  revalidatePath(`/session/${item.sessionId}`)
+  revalidateSession(item.sessionId)
 }
 
 export async function finishItem(formData: FormData) {
   const userId = await requireUser()
-  const itemId = String(formData.get('itemId') ?? '')
-  const { item } = await ownedItem(userId, itemId)
+  const { item } = await ownedSessionItem(userId, str(formData, 'itemId'))
+
   await db.update(sessionItems).set({ status: 'done' }).where(eq(sessionItems.id, item.id))
-  revalidatePath(`/session/${item.sessionId}`)
+  revalidateSession(item.sessionId)
 }
 
 /**
@@ -415,43 +387,36 @@ export async function finishItem(formData: FormData) {
  */
 export async function deleteSession(formData: FormData) {
   const userId = await requireUser()
-  const sessionId = String(formData.get('sessionId') ?? '')
+  const session = await ownedSession(userId, str(formData, 'sessionId'))
 
-  const [found] = await db
-    .select({ id: workoutSessions.id })
-    .from(workoutSessions)
-    .where(and(eq(workoutSessions.id, sessionId), eq(workoutSessions.userId, userId)))
-  if (!found) throw new Error('Тренировка не найдена')
-
-  await db.delete(workoutSessions).where(eq(workoutSessions.id, sessionId))
+  await db.delete(workoutSessions).where(eq(workoutSessions.id, session.id))
+  revalidatePath('/')
   redirect('/')
 }
 
 export async function finishSession(formData: FormData) {
   const userId = await requireUser()
-  const sessionId = String(formData.get('sessionId') ?? '')
+  const session = await ownedSession(userId, str(formData, 'sessionId'))
 
   // Что записано — сделано, что пусто — пропущено. Раньше незакрытые пункты
   // помечались пропущенными скопом, и упражнение с подходами теряло свой
   // статус только оттого, что по нему не нажали «Дальше».
-  await db
-    .update(sessionItems)
-    .set({
-      status: sql`case when exists (
-        select 1 from ${setLogs} where ${setLogs.sessionItemId} = ${sessionItems.id}
-      ) then 'done'::session_item_status else 'skipped'::session_item_status end`,
-    })
-    .where(
-      and(
-        eq(sessionItems.sessionId, sessionId),
-        sql`${sessionItems.status} in ('pending','deferred','active')`,
+  await db.batch([
+    db
+      .update(sessionItems)
+      .set({ status: doneIfLogged('skipped') })
+      .where(
+        and(
+          eq(sessionItems.sessionId, session.id),
+          inArray(sessionItems.status, ['pending', 'deferred', 'active']),
+        ),
       ),
-    )
+    db
+      .update(workoutSessions)
+      .set({ endedAt: session.endedAt ?? new Date() })
+      .where(eq(workoutSessions.id, session.id)),
+  ])
 
-  await db
-    .update(workoutSessions)
-    .set({ endedAt: new Date() })
-    .where(and(eq(workoutSessions.id, sessionId), eq(workoutSessions.userId, userId)))
-
+  revalidateSession(session.id)
   redirect('/')
 }

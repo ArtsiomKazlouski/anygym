@@ -27,6 +27,7 @@ export const MODEL_COLUMNS = {
   hasPhoto: sql<boolean>`${equipmentModels.photo} is not null`,
 } as const
 
+/** Строка модели, как её отдаёт MODEL_COLUMNS. */
 export type ModelCard = {
   [K in keyof typeof MODEL_COLUMNS]: K extends 'hasPhoto'
     ? boolean

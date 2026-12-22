@@ -11,7 +11,7 @@ import {
   type LoggedSet,
   type Prescription,
 } from './prescribe.ts'
-import { gridOptions, lowestWeight, snapKg, stepKg, type WeightGrid } from './weights.ts'
+import { gridOptions, lowestWeight, snapKg, stepKg, toKg, type WeightGrid } from './weights.ts'
 
 /** Грузоблок: равномерный шаг от минимума. */
 const stack = (step: number, min = step, max = 200): WeightGrid => ({
@@ -61,6 +61,38 @@ describe('дискретизация', () => {
     assert.ok(Math.abs(w.weightKg - 45) < 2.3, `${w.weight} lb = ${w.weightKg} kg`)
   })
 
+  it('в фунтах шагает на одну ступень, а не на две', () => {
+    // 50 фунтов хранятся как 22.68 кг и возвращаются как 50.0009.
+    for (const step of [2.5, 5, 10, 15]) {
+      const lb: WeightGrid = { units: 'lb', step, min: step, max: 400 }
+      for (let w = step * 2; w <= 300; w += step) {
+        assert.equal(stepKg(toKg(w, 'lb'), lb, 1).weight, w + step, `${w} + ${step}`)
+        assert.equal(stepKg(toKg(w, 'lb'), lb, -1).weight, w - step, `${w} - ${step}`)
+        assert.equal(snapKg(toKg(w, 'lb'), lb, 'down').weight, w)
+        assert.equal(snapKg(toKg(w, 'lb'), lb, 'up').weight, w)
+      }
+    }
+  })
+
+  it('вес не с этой сетки идёт к соседней ступени, а не через одну', () => {
+    assert.equal(stepKg(31, stack(5), 1).weight, 35)
+    assert.equal(stepKg(31, stack(5), -1).weight, 30)
+    assert.equal(stepKg(31, dumbbells, 1).weight, 34)
+    assert.equal(stepKg(33, dumbbells, -1).weight, 30)
+  })
+
+  it('вес из плана есть в барабане, даже если он не с основной сетки', () => {
+    const g: WeightGrid = { units: 'kg', step: 5, rampStep: 12, min: 5, max: 100 }
+    assert.ok(!gridOptions(g).includes(17))
+    assert.deepEqual(gridOptions(g, { include: 17 }).slice(0, 5), [5, 10, 15, 17, 20])
+  })
+
+  it('верх не кратен шагу — последней остаётся целая ступень', () => {
+    const g: WeightGrid = { units: 'kg', step: 7, min: 5, max: 100 }
+    assert.equal(snapKg(500, g).weight, 96)
+    assert.ok(gridOptions(g).includes(snapKg(500, g).weight), 'и она есть в барабане')
+  })
+
   it('отсчитывает штангу от грифа', () => {
     const barbell: WeightGrid = { units: 'kg', step: 2.5, barWeight: 20, max: 200 }
     assert.equal(snapKg(20, barbell, 'nearest').weight, 20, 'пустой гриф достижим')
@@ -83,6 +115,20 @@ describe('противовес: вес отрицательный, и меньш
   it('ниже и выше сетки не выходит', () => {
     assert.equal(stepKg(-5, gravitron, 1).weight, -5, 'легче, чем даёт стек, не бывает')
     assert.equal(stepKg(-100, gravitron, -1).weight, -100)
+  })
+
+  it('перерыв и боль добавляют помощь, а не убирают', () => {
+    const from = {
+      grid: gravitron,
+      repMin: 8,
+      repMax: 10,
+      lastSessionSets: sets([-40, 9, 'on_target']),
+    }
+    const pain = prescribe({ ...from, daysSinceMuscle: 3, painRecent: true })
+    assert.equal(pain.top?.weight, -45)
+    const pause = prescribe({ ...from, daysSinceMuscle: 30, painRecent: false })
+    assert.equal(pause.top?.weight, -45)
+    assert.equal(pause.preDeloadKg, -40)
   })
 
   it('барабан выбора идёт от самой большой помощи к самой маленькой', () => {
@@ -167,7 +213,11 @@ describe('межсессионная прогрессия', () => {
     // а не приговор весу. Требовать верх диапазона от всех значило бы
     // не дать вырасти никогда, особенно когда перед работой есть подводка.
     assert.equal(
-      interSessionDelta(sets([50, 12, 'on_target'], [50, 10, 'limit'], [50, 8, 'limit']), 8, 12),
+      interSessionDelta(
+        sets([50, 12, 'on_target'], [50, 10, 'limit'], [50, 8, 'limit']),
+        8,
+        12,
+      ),
       1,
       'первый закрыл диапазон — повод есть, просадка дальше нормальна',
     )
@@ -432,7 +482,7 @@ describe('граничные случаи', () => {
           const grid = stack(step, step)
           const start = snapKg(base, grid, 'nearest').weightKg
           const p = prescribe({
-                  grid,
+            grid,
             repMin: 8,
             repMax: 12,
             lastSessionSets: sets([start, 10, 'on_target']),
@@ -520,8 +570,16 @@ describe('рампа', () => {
       daysSinceMuscle: 7,
       painRecent: false,
     }
-    const now = prescribe({ ...base, leadPercents: [0.6, 0.8], lastSessionSets: sets([75, 11, 'on_target']) })
-    const later = prescribe({ ...base, leadPercents: [0.6, 0.8], lastSessionSets: sets([90, 11, 'on_target']) })
+    const now = prescribe({
+      ...base,
+      leadPercents: [0.6, 0.8],
+      lastSessionSets: sets([75, 11, 'on_target']),
+    })
+    const later = prescribe({
+      ...base,
+      leadPercents: [0.6, 0.8],
+      lastSessionSets: sets([90, 11, 'on_target']),
+    })
     assert.deepEqual(
       now.sets.filter((s) => s.role === 'ramp').map((s) => s.weight.weight),
       [45, 60],
@@ -532,7 +590,11 @@ describe('рампа', () => {
       'подводка поехала за рабочим весом, руками её не трогали',
     )
 
-    const fixed = prescribe({ ...base, leadKg: [45, 60], lastSessionSets: sets([90, 11, 'on_target']) })
+    const fixed = prescribe({
+      ...base,
+      leadKg: [45, 60],
+      lastSessionSets: sets([90, 11, 'on_target']),
+    })
     assert.deepEqual(
       fixed.sets.filter((s) => s.role === 'ramp').map((s) => s.weight.weight),
       [45, 60],

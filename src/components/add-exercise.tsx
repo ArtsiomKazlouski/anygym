@@ -1,9 +1,8 @@
+import { ExerciseFields } from '@/components/exercise-fields'
 import { ExerciseAdder, type PickableExercise } from '@/components/exercise-picker'
 import { SubmitButton } from '@/components/submit-button'
-import { MuscleSelect } from '@/components/muscle-select'
-import { LeadInField } from '@/components/lead-in-field'
 import { AddDisclosure } from '@/components/ui/disclosure'
-import { Field, Input, Select, formStyles } from '@/components/ui/field'
+import { formStyles } from '@/components/ui/field'
 import { addSessionItem, createExerciseAndAdd } from '@/lib/session/actions'
 
 type EquipmentType = { id: string; name: string }
@@ -39,29 +38,12 @@ export function AddExercise({
       <AddDisclosure label="Завести новое упражнение">
         <form action={createExerciseAndAdd} className={formStyles}>
           <input type="hidden" name="sessionId" value={sessionId} />
-          <Field label="Название">
-            <Input name="name" required placeholder="Разгибание ног по одной" />
-          </Field>
-          <Field
-            label="На чём делается"
-            hint="Тренажёры этого зала. Новый заводится в разделе «Залы»: ему нужны сетка весов и шаг."
-          >
-            <Select name="equipmentTypeId" required defaultValue="">
-              <option value="" disabled>
-                Выбери тип тренажёра
-              </option>
-              {types.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <MuscleSelect counts={muscleCounts} />
-          <Field label="Целевые повторы">
-            <Input name="targetReps" inputMode="numeric" placeholder="Обычно 12" />
-          </Field>
-          <LeadInField />
+          <ExerciseFields
+            types={types}
+            typeHint="Тренажёры этого зала. Новый заводится в разделе «Залы»: ему нужны сетка весов и шаг."
+            counts={muscleCounts}
+            placeholder="Разгибание ног по одной"
+          />
           <SubmitButton>Завести и добавить</SubmitButton>
         </form>
       </AddDisclosure>

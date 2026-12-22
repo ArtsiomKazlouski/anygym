@@ -1,17 +1,14 @@
-import { redirect } from 'next/navigation'
-import { auth } from '@/auth'
 import { SubmitButton } from '@/components/submit-button'
 import { AddDisclosure } from '@/components/ui/disclosure'
 import { Field, Input, formStyles } from '@/components/ui/field'
 import { Page, PageHeader } from '@/components/ui/page'
 import { Empty, List, ListLink } from '@/components/ui/surface'
+import { requireUser } from '@/lib/access'
 import { createGym } from '@/lib/equipment/actions'
 import { gymsWithCounts } from '@/lib/equipment/queries'
 
 export default async function GymsPage() {
-  const session = await auth()
-  const userId = session?.user?.id
-  if (!userId) redirect('/signin')
+  const userId = await requireUser()
 
   const list = await gymsWithCounts(userId)
 

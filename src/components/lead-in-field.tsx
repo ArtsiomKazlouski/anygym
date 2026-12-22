@@ -1,6 +1,6 @@
 import { HintMore } from '@/components/ui/disclosure'
 import { Input, Select } from '@/components/ui/field'
-import { leadToInput } from '@/lib/templates/parse'
+import { leadToInput } from '@/lib/exercises/lead'
 
 type Lead = { leadKg: number[] | null; leadPercents: number[] | null }
 

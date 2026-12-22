@@ -108,6 +108,17 @@ export type Prescription = {
   notes: string[]
 }
 
+/**
+ * Вес, облегчённый на долю.
+ *
+ * Не просто умножение: на гравитроне вес отрицательный, и минус сорок,
+ * умноженные на 0.9, — это минус тридцать шесть, то есть помощи МЕНЬШЕ.
+ * После боли приложение писало «вес снижен» и оставляло прежний.
+ */
+function lighten(kg: number, factor: number): number {
+  return kg - Math.abs(kg) * (1 - factor)
+}
+
 /** Множитель отката за паузу. reset = полный сброс в разведку. */
 export function deloadFactor(days: number | null): { factor: number; reset: boolean } {
   if (days == null) return { factor: 1, reset: false }
@@ -301,7 +312,7 @@ export function prescribe(ctx: PrescribeContext): Prescription {
   let preDeloadKg: number | null = null
   if (source === 'history' && pauseFactor < 1) {
     preDeloadKg = topKg
-    topKg = topKg * pauseFactor
+    topKg = lighten(topKg, pauseFactor)
     source = 'deload'
     notes.push(
       `Перерыв ${ctx.daysSinceMuscle} дн. — минус ${Math.round((1 - pauseFactor) * 100)}% на верхний подход`,
@@ -310,7 +321,7 @@ export function prescribe(ctx: PrescribeContext): Prescription {
 
   if (ctx.painRecent) {
     if (preDeloadKg == null) preDeloadKg = topKg
-    topKg = topKg * PAIN_BACKOFF_FACTOR
+    topKg = lighten(topKg, PAIN_BACKOFF_FACTOR)
     source = 'pain_backoff'
     notes.push('В прошлый раз на этом упражнении была боль — рост заморожен, вес снижен')
   }

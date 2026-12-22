@@ -2,9 +2,7 @@ import { SubmitButton } from '@/components/submit-button'
 import { HintMore } from '@/components/ui/disclosure'
 import { Field, Input, Select, formStyles } from '@/components/ui/field'
 import { formatLadder } from '@/lib/equipment/ladder'
-import type { equipmentModels } from '@/db/schema'
-
-type Model = Omit<typeof equipmentModels.$inferSelect, 'photo' | 'photoMime'>
+import type { ModelCard } from '@/lib/equipment/columns'
 
 /**
  * Карточка железки. Одна форма на создание и на правку — поля те же.
@@ -21,7 +19,7 @@ export function EquipmentForm({
   submitLabel,
 }: {
   action: (formData: FormData) => void | Promise<void>
-  model?: Model
+  model?: ModelCard
   /** Типы тренажёров: сетка весов у железки своя, а тип — общий. */
   types: { id: string; name: string }[]
   gymId?: string
@@ -72,7 +70,7 @@ export function EquipmentForm({
 
       <Field
         label="Ряд весов"
-        hint="Для гантелей. Короткой записью: «1-10, 12-40 через 2». Заполнено — шаг и границы не нужны"
+        hint="Для гантелей. Короткой записью: «1-10, 12-40 через 2», дробные через точку: 2.5. Заполнено — шаг и границы не нужны"
       >
         <Input
           name="ladder"

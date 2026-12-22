@@ -5,8 +5,8 @@ import { db } from '@/db'
  * Диагностика деплоя: что доехало до рантайма.
  *
  * Отдаёт только факт наличия переменной, никогда значение. Про базу — только
- * «ok» либо короткую причину; текст ошибки драйвера наружу не пускаем, в нём
- * может оказаться часть строки подключения.
+ * отвечает она или нет: адрес открыт всем, а в тексте ошибки драйвера может
+ * оказаться часть строки подключения. Сама ошибка — в журнале сервера.
  */
 export const dynamic = 'force-dynamic'
 
@@ -27,7 +27,8 @@ export async function GET() {
   try {
     await db.execute(sql`select 1`)
   } catch (error) {
-    database = error instanceof Error ? error.message.slice(0, 120) : 'unknown error'
+    console.error('health: база не отвечает', error)
+    database = 'нет ответа, причина в журнале сервера'
   }
 
   const ok = Object.values(env).every(Boolean) && database === 'ok'

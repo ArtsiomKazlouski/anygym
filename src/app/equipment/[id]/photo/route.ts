@@ -1,7 +1,5 @@
-import { and, eq } from 'drizzle-orm'
 import { auth } from '@/auth'
-import { db } from '@/db'
-import { equipmentModels } from '@/db/schema'
+import { modelPhoto } from '@/lib/equipment/queries'
 
 /**
  * Байты фото железки.
@@ -19,11 +17,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   const userId = session?.user?.id
   if (!userId) return new Response(null, { status: 401 })
 
-  const [row] = await db
-    .select({ photo: equipmentModels.photo, mime: equipmentModels.photoMime })
-    .from(equipmentModels)
-    .where(and(eq(equipmentModels.id, id), eq(equipmentModels.userId, userId)))
-
+  const row = await modelPhoto(userId, id)
   if (!row?.photo) return new Response(null, { status: 404 })
 
   return new Response(new Uint8Array(row.photo), {

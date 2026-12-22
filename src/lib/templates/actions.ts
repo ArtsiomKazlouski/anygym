@@ -1,39 +1,19 @@
 'use server'
 
-import { and, eq, sql } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
-import { auth } from '@/auth'
 import { db } from '@/db'
-import { exercises, templateItems, templates } from '@/db/schema'
-import { leadKgFromInput } from './parse'
+import { templateItems, templates } from '@/db/schema'
+import { ownedExercise, ownedTemplate, ownedTemplateItem, requireUser } from '@/lib/access'
+import { num, str } from '@/lib/form'
 
-async function requireUser() {
-  const session = await auth()
-  const id = session?.user?.id
-  if (!id) redirect('/signin')
-  return id
-}
+const DEFAULT_SETS = 3
 
-const str = (f: FormData, k: string) => String(f.get(k) ?? '').trim()
-
-async function ownedTemplate(userId: string, templateId: string) {
-  const [row] = await db
-    .select()
-    .from(templates)
-    .where(and(eq(templates.id, templateId), eq(templates.userId, userId)))
-  if (!row) throw new Error('План не найден')
-  return row
-}
-
-async function ownedItem(userId: string, itemId: string) {
-  const [row] = await db
-    .select({ item: templateItems, template: templates })
-    .from(templateItems)
-    .innerJoin(templates, eq(templates.id, templateItems.templateId))
-    .where(and(eq(templateItems.id, itemId), eq(templates.userId, userId)))
-  if (!row) throw new Error('Пункт не найден')
-  return row
+/** План выбирают на главной, поэтому вместе со списком обновляется и она. */
+function revalidateTemplates() {
+  revalidatePath('/templates')
+  revalidatePath('/')
 }
 
 export async function createTemplate(formData: FormData) {
@@ -42,6 +22,7 @@ export async function createTemplate(formData: FormData) {
   if (!name) throw new Error('Нужно название плана')
 
   const [tpl] = await db.insert(templates).values({ userId, name }).returning()
+  revalidateTemplates()
   redirect(`/templates/${tpl.id}`)
 }
 
@@ -53,6 +34,7 @@ export async function renameTemplate(formData: FormData) {
 
   await ownedTemplate(userId, id)
   await db.update(templates).set({ name }).where(eq(templates.id, id))
+  revalidateTemplates()
   revalidatePath(`/templates/${id}`)
 }
 
@@ -61,40 +43,20 @@ export async function archiveTemplate(formData: FormData) {
   const id = str(formData, 'templateId')
   await ownedTemplate(userId, id)
   await db.update(templates).set({ isActive: false }).where(eq(templates.id, id))
+  revalidateTemplates()
   redirect('/templates')
 }
 
-/**
- * Разбор полей пункта.
- *
- * Пустая подводка — это «её нет», а не ошибка: большинству упражнений
- * она не нужна.
- */
-function itemFieldsFrom(formData: FormData) {
-  // Целевых повторов здесь нет: это свойство упражнения, а не плана.
-  const { values, error } = leadKgFromInput(str(formData, 'rampWeights'))
-  if (error) throw new Error(error)
-
-  return {
-    sets: Number(str(formData, 'sets')) || 3,
-    leadKg: values,
-    note: str(formData, 'note') || null,
-  }
+/** Подводки и цели повторов здесь нет: это свойства упражнения, а не плана. */
+function itemFrom(formData: FormData) {
+  const sets = Math.round(num(formData, 'sets') ?? DEFAULT_SETS)
+  return { sets: sets > 0 ? sets : DEFAULT_SETS, note: str(formData, 'note') || null }
 }
 
 export async function addTemplateItem(formData: FormData) {
   const userId = await requireUser()
-  const templateId = str(formData, 'templateId')
-  const exerciseId = str(formData, 'exerciseId')
-  if (!exerciseId) throw new Error('Не выбрано упражнение')
-
-  await ownedTemplate(userId, templateId)
-
-  const [exercise] = await db
-    .select()
-    .from(exercises)
-    .where(and(eq(exercises.id, exerciseId), eq(exercises.userId, userId)))
-  if (!exercise) throw new Error('Упражнение не найдено')
+  const { id: templateId } = await ownedTemplate(userId, str(formData, 'templateId'))
+  const exercise = await ownedExercise(userId, str(formData, 'exerciseId'))
 
   const [{ max }] = await db
     .select({ max: sql<number>`coalesce(max(${templateItems.position}), -1)` })
@@ -105,46 +67,38 @@ export async function addTemplateItem(formData: FormData) {
     templateId,
     position: max + 1,
     exerciseId: exercise.id,
-    ...itemFieldsFrom(formData),
+    ...itemFrom(formData),
   })
+  revalidateTemplates()
   revalidatePath(`/templates/${templateId}`)
 }
 
 export async function updateTemplateItem(formData: FormData) {
   const userId = await requireUser()
-  const itemId = str(formData, 'itemId')
-  const { item } = await ownedItem(userId, itemId)
+  const item = await ownedTemplateItem(userId, str(formData, 'itemId'))
+  const exercise = await ownedExercise(userId, str(formData, 'exerciseId'))
 
-  const exerciseId = str(formData, 'exerciseId')
-  const patch: Record<string, unknown> = itemFieldsFrom(formData)
-
-  if (exerciseId && exerciseId !== item.exerciseId) {
-    const [exercise] = await db
-      .select()
-      .from(exercises)
-      .where(and(eq(exercises.id, exerciseId), eq(exercises.userId, userId)))
-    if (!exercise) throw new Error('Упражнение не найдено')
-    patch.exerciseId = exercise.id
-  }
-
-  await db.update(templateItems).set(patch).where(eq(templateItems.id, itemId))
+  await db
+    .update(templateItems)
+    .set({ exerciseId: exercise.id, ...itemFrom(formData) })
+    .where(eq(templateItems.id, item.id))
   revalidatePath(`/templates/${item.templateId}`)
 }
 
 export async function removeTemplateItem(formData: FormData) {
   const userId = await requireUser()
-  const itemId = str(formData, 'itemId')
-  const { item } = await ownedItem(userId, itemId)
-  await db.delete(templateItems).where(eq(templateItems.id, itemId))
+  const item = await ownedTemplateItem(userId, str(formData, 'itemId'))
+
+  await db.delete(templateItems).where(eq(templateItems.id, item.id))
+  revalidateTemplates()
   revalidatePath(`/templates/${item.templateId}`)
 }
 
 /** Меняет пункт местами с соседом. Позиции внутри плана не обязаны быть плотными. */
 export async function moveTemplateItem(formData: FormData) {
   const userId = await requireUser()
-  const itemId = str(formData, 'itemId')
+  const item = await ownedTemplateItem(userId, str(formData, 'itemId'))
   const direction = str(formData, 'direction') === 'up' ? -1 : 1
-  const { item } = await ownedItem(userId, itemId)
 
   const siblings = await db
     .select()
@@ -152,18 +106,20 @@ export async function moveTemplateItem(formData: FormData) {
     .where(eq(templateItems.templateId, item.templateId))
     .orderBy(templateItems.position)
 
-  const index = siblings.findIndex((s) => s.id === itemId)
+  const index = siblings.findIndex((s) => s.id === item.id)
   const neighbour = siblings[index + direction]
   if (!neighbour) return
 
-  await db
-    .update(templateItems)
-    .set({ position: neighbour.position })
-    .where(eq(templateItems.id, item.id))
-  await db
-    .update(templateItems)
-    .set({ position: item.position })
-    .where(eq(templateItems.id, neighbour.id))
+  await db.batch([
+    db
+      .update(templateItems)
+      .set({ position: neighbour.position })
+      .where(eq(templateItems.id, item.id)),
+    db
+      .update(templateItems)
+      .set({ position: item.position })
+      .where(eq(templateItems.id, neighbour.id)),
+  ])
 
   revalidatePath(`/templates/${item.templateId}`)
 }

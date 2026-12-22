@@ -1,28 +1,21 @@
 import Link from 'next/link'
-import { redirect } from 'next/navigation'
-import { auth } from '@/auth'
 import { EquipmentIcon } from '@/components/equipment-icon'
+import { ExerciseFields } from '@/components/exercise-fields'
 import { SubmitButton } from '@/components/submit-button'
 import { AddDisclosure, DisclosureRow, HintMore } from '@/components/ui/disclosure'
-import { Field, Input, Select, formStyles } from '@/components/ui/field'
+import { formStyles } from '@/components/ui/field'
 import { Page, PageHeader } from '@/components/ui/page'
 import { Empty, List, RowText } from '@/components/ui/surface'
-import { createExerciseOn, updateExercise } from '@/lib/equipment/actions'
-import {
-  allExercises,
-  allTypes,
-  exercisesPerMuscle,
-  lastWorkingSets,
-} from '@/lib/equipment/queries'
-import { MuscleSelect } from '@/components/muscle-select'
-import { LeadInField } from '@/components/lead-in-field'
+import { requireUser } from '@/lib/access'
+import { dayShort } from '@/lib/dates'
+import { allTypes } from '@/lib/equipment/queries'
+import { createExercise, updateExercise } from '@/lib/exercises/actions'
+import { allExercises, exercisesPerMuscle, lastWorkingSets } from '@/lib/exercises/queries'
 import { muscleTitle } from '@/lib/muscles'
 import { unitsLabel } from '@/lib/units'
 
 export default async function ExercisesPage() {
-  const session = await auth()
-  const userId = session?.user?.id
-  if (!userId) redirect('/signin')
+  const userId = await requireUser()
 
   const [list, lastSets, types, counts] = await Promise.all([
     allExercises(userId),
@@ -30,7 +23,6 @@ export default async function ExercisesPage() {
     allTypes(userId),
     exercisesPerMuscle(userId),
   ])
-  const day = new Intl.DateTimeFormat('ru', { day: 'numeric', month: 'short' })
 
   return (
     <Page nav="/exercises">
@@ -69,34 +61,9 @@ export default async function ExercisesPage() {
                     </>
                   }
                 >
-                  <form
-                    key={`${e.name}-${e.muscleGroup}-${e.targetReps}-${e.leadKg}-${e.leadPercents}`}
-                    action={updateExercise}
-                    className={formStyles}
-                  >
+                  <form key={JSON.stringify(e)} action={updateExercise} className={formStyles}>
                     <input type="hidden" name="exerciseId" value={e.id} />
-                    <Field label="Название">
-                      <Input name="name" required defaultValue={e.name} />
-                    </Field>
-                    <Field label="На чём делается">
-                      <Select name="equipmentTypeId" required defaultValue={e.typeId}>
-                        {types.map((t) => (
-                          <option key={t.id} value={t.id}>
-                            {t.name}
-                            {t.models > 1 ? ` · ${t.models} исполнения` : ''}
-                          </option>
-                        ))}
-                      </Select>
-                    </Field>
-                    <MuscleSelect counts={counts} defaultValue={e.muscleGroup} />
-                    <Field label="Целевые повторы">
-                      <Input
-                        name="targetReps"
-                        inputMode="numeric"
-                        defaultValue={e.targetReps}
-                      />
-                    </Field>
-                    <LeadInField item={e} />
+                    <ExerciseFields exercise={e} types={types} counts={counts} />
 
                     <p className="text-caption text-muted">
                       {last ? (
@@ -105,7 +72,7 @@ export default async function ExercisesPage() {
                           <b className="font-semibold text-ink">
                             {last.weight} {unitsLabel(last.units)}
                           </b>{' '}
-                          ({day.format(last.at)}). Следующий вес движок посчитает по записям.
+                          ({dayShort(last.at)}). Следующий вес движок посчитает по записям.
                         </>
                       ) : (
                         <>
@@ -139,28 +106,12 @@ export default async function ExercisesPage() {
               сегодня — выбирается в зале.
             </p>
           ) : (
-            <form action={createExerciseOn} className={formStyles}>
-              <Field label="Название">
-                <Input name="name" required placeholder="Например «Тяга гантели в наклоне»" />
-              </Field>
-              <Field label="На чём делается">
-                <Select name="equipmentTypeId" required defaultValue="">
-                  <option value="" disabled>
-                    Выбери тип тренажёра
-                  </option>
-                  {types.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
-                      {t.models > 1 ? ` · ${t.models} исполнения` : ''}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-              <MuscleSelect counts={counts} />
-              <Field label="Целевые повторы">
-                <Input name="targetReps" inputMode="numeric" defaultValue={12} />
-              </Field>
-              <LeadInField />
+            <form action={createExercise} className={formStyles}>
+              <ExerciseFields
+                types={types}
+                counts={counts}
+                placeholder="Например «Тяга гантели в наклоне»"
+              />
               <HintMore label="Зачем нужна мышечная группа">
                 Для отката веса после перерыва и для счёта объёма по тренировке. Замену занятому
                 тренажёру приложение не подбирает: на одну группу приходятся разные движения, и

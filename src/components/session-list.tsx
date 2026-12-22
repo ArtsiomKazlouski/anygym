@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { Icon } from '@/components/ui/icon'
 import { ListLink } from '@/components/ui/surface'
+import { dayTimeShort } from '@/lib/dates'
 
 type Row = {
   id: string
@@ -10,13 +11,6 @@ type Row = {
   templateName: string | null
   sets: number
 }
-
-const dayFormat = new Intl.DateTimeFormat('ru', {
-  day: 'numeric',
-  month: 'short',
-  hour: '2-digit',
-  minute: '2-digit',
-})
 
 function plural(n: number, one: string, few: string, many: string) {
   const mod10 = n % 10
@@ -54,7 +48,7 @@ export function LatestSession({ row }: { row: Row }) {
         </span>
         <span className={'block text-caption ' + (live ? '' : 'text-muted')}>{where}</span>
         <span className={'block text-caption tabular-nums ' + (live ? '' : 'text-muted')}>
-          {dayFormat.format(row.startedAt)}, {setsLabel(row)}
+          {dayTimeShort(row.startedAt)}, {setsLabel(row)}
         </span>
       </span>
       <Icon name="chevron" />
@@ -72,7 +66,7 @@ export function SessionRow({ row }: { row: Row }) {
   return (
     <ListLink
       href={`/session/${row.id}`}
-      title={<span className="tabular-nums">{dayFormat.format(row.startedAt)}</span>}
+      title={<span className="tabular-nums">{dayTimeShort(row.startedAt)}</span>}
       subtitle={
         row.endedAt == null ? (
           <>

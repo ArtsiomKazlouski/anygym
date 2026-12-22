@@ -15,7 +15,7 @@ import {
   templateItems,
   templates,
 } from '../src/db/schema.ts'
-import { rangeFromTarget } from '../src/lib/templates/parse.ts'
+import { rangeFromTarget } from '../src/lib/exercises/target.ts'
 import { buildItemPlan } from '../src/lib/session/plan.ts'
 import { muscleTitle } from '../src/lib/muscles.ts'
 

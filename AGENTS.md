@@ -42,4 +42,6 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 - Спеки заводятся по мере изменений: чего нет в `openspec/specs/`, то пока описано только в `docs/DESIGN.md` и коде.
 - `openspec/specs/` — что система делает. `docs/DESIGN.md` — почему так и как устроено.
+- `docs/architecture.md` — слои, порядок в серверном действии и куда класть новое. Прочитай до того, как писать код. Часть правил проверяет `src/architecture.test.mts`: упал — чини код, а не тест.
+- `docs/design-system.md` — правила интерфейса. Новый элемент — в `src/components/ui`, в этот документ и на `/design`.
 - Скиллы OpenSpec лежат в `.agents/skills/`, в `.claude/skills/` — симлинки на них. Руками не правятся: `openspec update` их перезаписывает. Свои правила — в `openspec/config.yaml`.

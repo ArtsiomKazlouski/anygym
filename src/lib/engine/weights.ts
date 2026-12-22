@@ -63,6 +63,15 @@ export function rampGrid(grid: WeightGrid): WeightGrid {
 
 const round2 = (n: number) => Math.round(n * 100) / 100
 
+/**
+ * Насколько вес может не совпасть со ступенью и всё ещё быть ею.
+ *
+ * В базе лежат килограммы с двумя знаками, и 50 фунтов возвращаются оттуда
+ * как 50.01. Без допуска это уже «чуть выше пятидесяти», и следующей ступенью
+ * оказывалась не шестидесятая, а семидесятая.
+ */
+const ON_STEP = 0.02
+
 export function toKg(weight: number, units: Units): number {
   return round2(units === 'kg' ? weight : weight * KG_PER_LB)
 }
@@ -112,8 +121,8 @@ export function snapKg(
   const ladder = ladderOf(grid)
 
   if (ladder) {
-    const below = [...ladder].reverse().find((w) => w <= target + 1e-9)
-    const above = ladder.find((w) => w >= target - 1e-9)
+    const below = [...ladder].reverse().find((w) => w <= target + ON_STEP)
+    const above = ladder.find((w) => w >= target - ON_STEP)
 
     if (direction === 'down') return make(below ?? ladder[0], grid)
     if (direction === 'up') return make(above ?? ladder[ladder.length - 1], grid)
@@ -130,45 +139,40 @@ export function snapKg(
 
   const base = gridBase(grid)
   const rawSteps = (target - base) / grid.step
+  const slack = ON_STEP / grid.step
   const steps =
     direction === 'down'
-      ? Math.floor(rawSteps + 1e-9)
+      ? Math.floor(rawSteps + slack)
       : direction === 'up'
-        ? Math.ceil(rawSteps - 1e-9)
+        ? Math.ceil(rawSteps - slack)
         : Math.round(rawSteps)
 
-  return make(clampNative(base + Math.max(0, steps) * grid.step, grid), grid)
+  // Верх — последняя целая ступень: максимум бывает и не кратен шагу.
+  const capped = Math.min(Math.max(0, steps), lastStep(grid) ?? Infinity)
+  return make(clampNative(base + capped * grid.step, grid), grid)
+}
+
+/** Номер последней ступени, которая помещается под максимум. null — верха нет. */
+function lastStep(grid: WeightGrid): number | null {
+  if (grid.max == null || !grid.step) return null
+  return Math.max(0, Math.floor((grid.max - gridBase(grid)) / grid.step + 1e-9))
 }
 
 /**
- * Сдвиг на одну ступень сетки. Для гантелей ступень неравномерная,
- * поэтому идём по ряду, а не прибавляем шаг.
+ * Соседняя ступень сетки: ближайшая строго выше или строго ниже.
+ *
+ * Именно соседняя, а не «плюс шаг»: у гантелей ряд неравномерный, а вес из
+ * истории может на сетку не попадать — после 31 на шаге 5 идёт 35, а не 40.
  */
 export function stepKg(currentKg: number, grid: WeightGrid, direction: 1 | -1): SnappedWeight {
   const current = fromKg(currentKg, grid.units)
-  const ladder = ladderOf(grid)
-
-  if (ladder) {
-    let idx = 0
-    let best = Infinity
-    ladder.forEach((w, i) => {
-      const d = Math.abs(w - current)
-      if (d < best) {
-        best = d
-        idx = i
-      }
-    })
-    const next = Math.min(ladder.length - 1, Math.max(0, idx + direction))
-    return make(ladder[next], grid)
+  // Сетки нет — и шагать некуда: свой вес остаётся своим весом.
+  if (!grid.ladder?.length && !(grid.step && grid.step > 0)) {
+    return make(clampNative(current, grid), grid)
   }
 
-  if (!grid.step || grid.step <= 0) return make(clampNative(current, grid), grid)
-
-  return snapKg(
-    toKg(current + direction * grid.step, grid.units),
-    grid,
-    direction === 1 ? 'up' : 'down',
-  )
+  const beyond = toKg(current + direction * 2 * ON_STEP, grid.units)
+  return snapKg(beyond, grid, direction === 1 ? 'up' : 'down')
 }
 
 /**
@@ -179,11 +183,21 @@ export function stepKg(currentKg: number, grid: WeightGrid, direction: 1 | -1): 
  *
  * `around` — вес, вокруг которого окно, если сетка не ограничена сверху или
  * вариантов слишком много. `limit` — сколько вариантов максимум.
+ * `include` — вес из плана, в единицах железки. Подводка считается по грубому
+ * шагу, и он бывает не кратен обычному; без этого поле, не найдя у себя такого
+ * веса, молча показывало бы самый лёгкий.
  */
 export function gridOptions(
   grid: WeightGrid,
-  opts: { around?: number | null; limit?: number } = {},
+  opts: { around?: number | null; limit?: number; include?: number | null } = {},
 ): number[] {
+  const options = stepsOf(grid, opts)
+  const { include } = opts
+  if (include == null || options.length === 0 || options.includes(include)) return options
+  return [...options, include].sort((a, b) => a - b)
+}
+
+function stepsOf(grid: WeightGrid, opts: { around?: number | null; limit?: number }): number[] {
   const limit = opts.limit ?? 160
   const ladder = ladderOf(grid)
   if (ladder) return ladder
@@ -196,8 +210,7 @@ export function gridOptions(
   // Считаем в индексах ступеней, а не строим список целиком: сетка бывает
   // огромной (шаг 1 кг до двухсот), и обрезать её до центрирования нельзя —
   // окно уедет в начало и текущий вес из него выпадет.
-  const lastIndex =
-    grid.max != null ? Math.max(0, Math.floor((grid.max - base) / step + 1e-9)) : null
+  const lastIndex = lastStep(grid)
   const total = lastIndex != null ? lastIndex + 1 : Infinity
 
   let from = 0

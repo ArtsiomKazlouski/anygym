@@ -1,9 +1,8 @@
 import Link from 'next/link'
-import { redirect } from 'next/navigation'
-import { auth } from '@/auth'
 import { BuildFooter } from '@/components/build-footer'
 import { SignOut } from '@/components/sign-out'
 import { LatestSession, SessionRow } from '@/components/session-list'
+import { currentUser } from '@/lib/access'
 import { startSession } from '@/lib/session/actions'
 import { defaultGymId } from '@/lib/session/default-gym'
 import { listGyms, listTemplates, recentSessions } from '@/lib/session/queries'
@@ -19,9 +18,7 @@ function buildVersion(): string {
 }
 
 export default async function Home() {
-  const session = await auth()
-  const userId = session?.user?.id
-  if (!userId) redirect('/signin')
+  const { id: userId, email } = await currentUser()
 
   const [gyms, templates, sessions] = await Promise.all([
     listGyms(userId),
@@ -96,7 +93,7 @@ export default async function Home() {
       )}
 
       <footer className="mt-auto flex flex-col items-center">
-        <SignOut email={session.user?.email} />
+        <SignOut email={email} />
         <BuildFooter version={buildVersion()} />
       </footer>
     </Page>

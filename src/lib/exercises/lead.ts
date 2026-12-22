@@ -1,11 +1,11 @@
 /**
- * Разбор подводки и целевых повторов.
+ * Подводка упражнения: разбор поля формы и сборка обратно.
  *
- * Подводка вводится и хранится в килограммах: «60, 80» — это то, что
- * вешается на штангу перед рабочими подходами.
+ * Запятая разделяет ступени, поэтому дробная часть пишется через точку:
+ * «12.5, 17.5».
  */
 
-export type NumbersResult = { values: number[]; error?: string }
+type NumbersResult = { values: number[]; error?: string }
 
 export function parseNumbers(input: string): NumbersResult {
   const text = input.trim()
@@ -13,9 +13,8 @@ export function parseNumbers(input: string): NumbersResult {
 
   const values: number[] = []
   for (const raw of text.split(/[,;\s]+/)) {
-    const part = raw.trim().replace(',', '.')
-    if (!part) continue
-    const n = Number(part)
+    if (!raw) continue
+    const n = Number(raw)
     if (!Number.isFinite(n) || n <= 0) return { values: [], error: `Не разобрал «${raw}»` }
     values.push(Math.round(n * 100) / 100)
   }
@@ -90,22 +89,4 @@ export function leadToInput(
     return item.leadPercents.map((p) => Math.round(p * 1000) / 10).join(', ')
   }
   return ''
-}
-
-/**
- * Буфер под целевыми повторами.
- *
- * В интерфейсе задаётся одно число — столько, сколько человек собирается
- * сделать. Но движку нужен диапазон: пока повторы растут внутри него, вес
- * стоит, а закрыл верх — прибавился. Без буфера прогрессия становится
- * линейной, то есть каждый раз либо плюс вес, либо ничего, и потолок
- * приходит за пару месяцев.
- *
- * Два повтора — компромисс: заметный запас, но цель остаётся узнаваемой.
- */
-export const REP_BUFFER = 2
-
-export function rangeFromTarget(target: number): { repMin: number; repMax: number } {
-  const repMax = Math.max(1, Math.round(target))
-  return { repMin: Math.max(1, repMax - REP_BUFFER), repMax }
 }

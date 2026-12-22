@@ -1,9 +1,9 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { auth } from '@/auth'
 import { EquipmentForm } from '@/components/equipment-form'
 import { GymEquipmentOverride } from '@/components/gym-equipment-override'
 import { EquipmentThumb } from '@/components/equipment-icon'
+import { requireUser } from '@/lib/access'
 import { photoUrl } from '@/lib/equipment/columns'
 import { SubmitButton } from '@/components/submit-button'
 import { AddDisclosure, DisclosureRow } from '@/components/ui/disclosure'
@@ -15,9 +15,7 @@ import { allTypes, gymWithEquipment } from '@/lib/equipment/queries'
 
 export default async function GymPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const session = await auth()
-  const userId = session?.user?.id
-  if (!userId) redirect('/signin')
+  const userId = await requireUser()
 
   const [data, types] = await Promise.all([gymWithEquipment(userId, id), allTypes(userId)])
   if (!data) redirect('/gyms')

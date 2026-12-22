@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, lt, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNotNull, lt, sql } from 'drizzle-orm'
 import { db } from '@/db'
 import {
   equipmentModels,
@@ -14,7 +14,9 @@ import {
   workoutSessions,
 } from '@/db/schema'
 import type { LoggedSet } from '@/lib/engine'
+import { MODEL_COLUMNS } from '@/lib/equipment/columns'
 import type { MuscleCode } from '@/lib/muscles'
+import { resolveGrid } from './grid'
 
 const MS_PER_DAY = 86_400_000
 
@@ -32,16 +34,6 @@ export async function listTemplates(userId: string) {
     .from(templates)
     .where(and(eq(templates.userId, userId), eq(templates.isActive, true)))
     .orderBy(templates.name)
-}
-
-export async function activeSession(userId: string) {
-  const [row] = await db
-    .select()
-    .from(workoutSessions)
-    .where(and(eq(workoutSessions.userId, userId), isNull(workoutSessions.endedAt)))
-    .orderBy(desc(workoutSessions.startedAt))
-    .limit(1)
-  return row ?? null
 }
 
 /**
@@ -196,7 +188,9 @@ export async function lastSessionSets(
         eq(setLogs.kind, 'working'),
       ),
     )
-    .orderBy(setLogs.position)
+    // По времени, а не по номеру: упражнение бывает в тренировке дважды, номера
+    // у пунктов свои, и подходы перемешались бы.
+    .orderBy(setLogs.loggedAt)
 
   return {
     sets: rows
@@ -264,11 +258,25 @@ export async function painRecent(userId: string, exerciseId: string) {
     .where(
       and(
         eq(sessionItems.exerciseId, exerciseId),
-        sql`${sessionItems.sessionId} = any(${sql.raw(`array[${ids.map((id) => `'${id}'`).join(',')}]::uuid[]`)})`,
-        sql`${setLogs.painZone} is not null`,
+        inArray(sessionItems.sessionId, ids),
+        isNotNull(setLogs.painZone),
       ),
     )
   return (row?.n ?? 0) > 0
+}
+
+/** Железка в этом зале и её сетка весов с поправками зала. */
+export async function equipmentInGym(equipmentModelId: string, gymId: string) {
+  const [row] = await db
+    .select({ model: MODEL_COLUMNS, instance: gymEquipment })
+    .from(equipmentModels)
+    .leftJoin(
+      gymEquipment,
+      and(eq(gymEquipment.equipmentModelId, equipmentModels.id), eq(gymEquipment.gymId, gymId)),
+    )
+    .where(eq(equipmentModels.id, equipmentModelId))
+  if (!row) return null
+  return { ...row, grid: resolveGrid(row.model, row.instance) }
 }
 
 /** Запомненные настройки железки: на модель вообще либо на экземпляр в зале. */
@@ -291,14 +299,6 @@ export async function setupFor(
     rows.find((r) => r.gymEquipmentId == null) ??
     null
   )
-}
-
-export async function templateItemsOf(templateId: string) {
-  return db
-    .select()
-    .from(templateItems)
-    .where(eq(templateItems.templateId, templateId))
-    .orderBy(templateItems.position)
 }
 
 export async function sessionWithItems(userId: string, sessionId: string) {

@@ -1,6 +1,5 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { auth } from '@/auth'
 import { SubmitButton } from '@/components/submit-button'
 import { AddDisclosure, DisclosureRow } from '@/components/ui/disclosure'
 import { Field, Input, formStyles } from '@/components/ui/field'
@@ -8,6 +7,7 @@ import { Icon } from '@/components/ui/icon'
 import { Page, PageHeader, Section } from '@/components/ui/page'
 import { Empty, List } from '@/components/ui/surface'
 import { TemplateItemForm } from '@/components/template-item-form'
+import { requireUser } from '@/lib/access'
 import {
   addTemplateItem,
   archiveTemplate,
@@ -18,13 +18,11 @@ import {
 } from '@/lib/templates/actions'
 import { templateWithItems } from '@/lib/templates/queries'
 import { MUSCLES, muscleTitle } from '@/lib/muscles'
-import { leadToInput } from '@/lib/templates/parse'
+import { leadToInput } from '@/lib/exercises/lead'
 
 export default async function TemplatePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const session = await auth()
-  const userId = session?.user?.id
-  if (!userId) redirect('/signin')
+  const userId = await requireUser()
 
   const data = await templateWithItems(userId, id)
   if (!data) redirect('/templates')

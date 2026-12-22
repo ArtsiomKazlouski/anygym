@@ -1,12 +1,14 @@
 import { redirect } from 'next/navigation'
-import { auth } from '@/auth'
 import { AddExercise } from '@/components/add-exercise'
 import { DeleteSession } from '@/components/delete-session'
-import { CurrentItem, ItemRow } from '@/components/item-card'
+import { CurrentItem } from '@/components/current-item'
+import { ItemRow } from '@/components/item-row'
 import { SessionHeader } from '@/components/session-header'
 import { Page } from '@/components/ui/page'
 import { List } from '@/components/ui/surface'
-import { exercisesPerMuscle } from '@/lib/equipment/queries'
+import { requireUser } from '@/lib/access'
+import { dayTimeLong } from '@/lib/dates'
+import { exercisesPerMuscle } from '@/lib/exercises/queries'
 import {
   exercisesInGym,
   modelsOfTypeInGym,
@@ -18,9 +20,7 @@ import { muscleTitle } from '@/lib/muscles'
 
 export default async function SessionPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const session = await auth()
-  const userId = session?.user?.id
-  if (!userId) redirect('/signin')
+  const userId = await requireUser()
 
   const data = await sessionWithItems(userId, id)
   if (!data) redirect('/')
@@ -117,7 +117,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
 
       <DeleteSession
         sessionId={data.session.id}
-        summary={`${new Intl.DateTimeFormat('ru', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).format(data.session.startedAt)}, подходов ${[...data.logsByItem.values()].flat().length}`}
+        summary={`${dayTimeLong(data.session.startedAt)}, подходов ${[...data.logsByItem.values()].flat().length}`}
       />
     </Page>
   )

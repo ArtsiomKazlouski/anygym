@@ -1,6 +1,5 @@
-import { and, eq } from 'drizzle-orm'
-import { db } from '@/db'
-import { equipmentModels, exercises, gymEquipment, setLogs } from '@/db/schema'
+import type { setLogs } from '@/db/schema'
+import { dayLong } from '@/lib/dates'
 import {
   type Prescription,
   type Raise,
@@ -10,9 +9,15 @@ import {
   prescribe,
   snapKg,
 } from '@/lib/engine'
-import { MODEL_COLUMNS, photoUrl } from '@/lib/equipment/columns'
-import { resolveGrid } from './grid'
-import { daysSinceMuscle, lastSessionSets, painRecent, setupFor } from './queries'
+import { photoUrl } from '@/lib/equipment/columns'
+import { exerciseById } from '@/lib/exercises/queries'
+import {
+  daysSinceMuscle,
+  equipmentInGym,
+  lastSessionSets,
+  painRecent,
+  setupFor,
+} from './queries'
 import { remainingPlan } from './remaining'
 
 type LoggedRow = typeof setLogs.$inferSelect
@@ -62,36 +67,23 @@ export async function buildItemPlan(args: {
   extraSets: number
   logged: LoggedRow[]
 }): Promise<ItemPlan | null> {
-  const [exercise] = await db
-    .select({ ex: exercises, model: MODEL_COLUMNS })
-    .from(exercises)
-    .innerJoin(equipmentModels, eq(equipmentModels.id, args.equipmentModelId))
-    .where(and(eq(exercises.id, args.exerciseId), eq(exercises.userId, args.userId)))
-  if (!exercise) return null
-
-  const [instance] = await db
-    .select()
-    .from(gymEquipment)
-    .where(
-      and(
-        eq(gymEquipment.gymId, args.gymId),
-        eq(gymEquipment.equipmentModelId, exercise.model.id),
-      ),
-    )
-
-  const grid = resolveGrid(exercise.model, instance)
+  const [exercise, equipment] = await Promise.all([
+    exerciseById(args.userId, args.exerciseId),
+    equipmentInGym(args.equipmentModelId, args.gymId),
+  ])
+  if (!exercise || !equipment) return null
+  const { model, instance, grid } = equipment
 
   const [last, days, pain, setup] = await Promise.all([
     lastSessionSets(args.userId, args.exerciseId, args.equipmentModelId, args.sessionId),
-    daysSinceMuscle(args.userId, exercise.ex.muscleGroup, args.logged[0]?.loggedAt),
+    daysSinceMuscle(args.userId, exercise.muscleGroup, args.logged[0]?.loggedAt),
     painRecent(args.userId, args.exerciseId),
-    setupFor(args.userId, exercise.model.id, instance?.id),
+    setupFor(args.userId, model.id, instance?.id),
   ])
 
   // Подсказка должна называть дату истории: «прошлый раз» про тренировку,
   // которую пропустил, звучит как ошибка движка.
-  const historyDay =
-    last.at && new Intl.DateTimeFormat('ru', { day: 'numeric', month: 'long' }).format(last.at)
+  const historyDay = last.at && dayLong(last.at)
 
   const prescription = prescribe({
     grid,
@@ -101,8 +93,8 @@ export async function buildItemPlan(args: {
     extraSets: args.extraSets,
     // Подводка — свойство упражнения. Оттого она и работает у пунктов,
     // добавленных на тренировке на ходу: у них нет строки в плане.
-    leadKg: exercise.ex.leadKg ?? undefined,
-    leadPercents: exercise.ex.leadPercents ?? undefined,
+    leadKg: exercise.leadKg ?? undefined,
+    leadPercents: exercise.leadPercents ?? undefined,
     lastSessionSets: last.sets,
     daysSinceMuscle: days,
     painRecent: pain,
@@ -114,8 +106,8 @@ export async function buildItemPlan(args: {
   }
   const base = {
     grid,
-    modelId: exercise.model.id,
-    photoUrl: exercise.model.hasPhoto ? photoUrl(exercise.model) : null,
+    modelId: model.id,
+    photoUrl: model.hasPhoto ? photoUrl(model) : null,
     prescription,
     repMin: args.repMin,
     repMax: args.repMax,

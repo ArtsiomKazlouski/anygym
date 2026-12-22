@@ -3,10 +3,10 @@ import { HintMore, MinorDisclosure } from '@/components/ui/disclosure'
 import { Field, Input, Select, formStyles } from '@/components/ui/field'
 import { formatLadder } from '@/lib/equipment/ladder'
 import { unlinkEquipment, updateGymEquipment } from '@/lib/equipment/actions'
-import type { equipmentModels, gymEquipment } from '@/db/schema'
+import type { gymEquipment } from '@/db/schema'
+import type { ModelCard } from '@/lib/equipment/columns'
 
 type Link = typeof gymEquipment.$inferSelect
-type Model = Omit<typeof equipmentModels.$inferSelect, 'photo' | 'photoMime'>
 
 /** Что записано у модели: пустое поле зала означает именно это значение. */
 function modelHint(value: string | number | null | undefined) {
@@ -26,7 +26,7 @@ export function GymEquipmentOverride({
   gymId,
 }: {
   link: Link
-  model: Model
+  model: ModelCard
   gymId: string
 }) {
   const hasOverride =

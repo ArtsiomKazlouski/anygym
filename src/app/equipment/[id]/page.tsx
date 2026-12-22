@@ -1,32 +1,24 @@
 import { redirect } from 'next/navigation'
-import { auth } from '@/auth'
 import { EquipmentForm } from '@/components/equipment-form'
+import { ExerciseFields } from '@/components/exercise-fields'
 import { PhotoUpload } from '@/components/photo-upload'
-import { photoUrl } from '@/lib/equipment/columns'
 import { SubmitButton } from '@/components/submit-button'
 import { AddDisclosure, DisclosureRow, HintMore } from '@/components/ui/disclosure'
 import { Field, Input, formStyles } from '@/components/ui/field'
 import { Page, PageHeader, Section } from '@/components/ui/page'
 import { Card, Empty, List, RowText } from '@/components/ui/surface'
-import {
-  archiveExercise,
-  createExerciseOn,
-  saveSetup,
-  updateEquipment,
-  updateExercise,
-} from '@/lib/equipment/actions'
-import { allTypes, equipmentCard, exercisesPerMuscle } from '@/lib/equipment/queries'
-import { MuscleSelect } from '@/components/muscle-select'
-import { LeadInField } from '@/components/lead-in-field'
+import { requireUser } from '@/lib/access'
+import { saveSetup, updateEquipment } from '@/lib/equipment/actions'
+import { photoUrl } from '@/lib/equipment/columns'
+import { allTypes, equipmentCard } from '@/lib/equipment/queries'
+import { SETUP_FIELDS } from '@/lib/equipment/setup'
+import { archiveExercise, createExercise, updateExercise } from '@/lib/exercises/actions'
+import { exercisesPerMuscle } from '@/lib/exercises/queries'
 import { muscleTitle } from '@/lib/muscles'
-
-const SETUP_FIELDS = ['сиденье', 'спинка', 'хват', 'упор'] as const
 
 export default async function EquipmentPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const session = await auth()
-  const userId = session?.user?.id
-  if (!userId) redirect('/signin')
+  const userId = await requireUser()
 
   const [data, counts, types] = await Promise.all([
     equipmentCard(userId, id),
@@ -59,7 +51,7 @@ export default async function EquipmentPage({ params }: { params: Promise<{ id: 
         description="То, что ты каждый раз выставляешь на глаз. Неверная высота сиденья — это не неудобство, а плечо."
       >
         <Card>
-          {/* key — чтобы поля подхватили сохранённое: см. комментарий в item-card. */}
+          {/* key — чтобы поля подхватили сохранённое: см. комментарий в current-item. */}
           <form
             key={data.setup?.updatedAt.toISOString() ?? 'new'}
             action={saveSetup}
@@ -120,21 +112,10 @@ export default async function EquipmentPage({ params }: { params: Promise<{ id: 
                   />
                 }
               >
-                <form
-                  key={`${e.name}-${e.muscleGroup}-${e.targetReps}-${e.leadKg}-${e.leadPercents}`}
-                  action={updateExercise}
-                  className={formStyles}
-                >
+                <form key={JSON.stringify(e)} action={updateExercise} className={formStyles}>
                   <input type="hidden" name="exerciseId" value={e.id} />
                   <input type="hidden" name="modelId" value={data.model.id} />
-                  <Field label="Название">
-                    <Input name="name" required defaultValue={e.name} />
-                  </Field>
-                  <MuscleSelect counts={counts} defaultValue={e.muscleGroup} />
-                  <Field label="Целевые повторы">
-                    <Input name="targetReps" inputMode="numeric" defaultValue={e.targetReps} />
-                  </Field>
-                  <LeadInField item={e} />
+                  <ExerciseFields exercise={e} types={data.type.id} counts={counts} />
                   <SubmitButton>Сохранить</SubmitButton>
                 </form>
 
@@ -151,16 +132,9 @@ export default async function EquipmentPage({ params }: { params: Promise<{ id: 
         )}
 
         <AddDisclosure label="Новое упражнение">
-          <form action={createExerciseOn} className={formStyles}>
+          <form action={createExercise} className={formStyles}>
             <input type="hidden" name="modelId" value={data.model.id} />
-            <Field label="Название">
-              <Input name="name" required />
-            </Field>
-            <MuscleSelect counts={counts} />
-            <Field label="Целевые повторы">
-              <Input name="targetReps" inputMode="numeric" placeholder="Обычно 12" />
-            </Field>
-            <LeadInField />
+            <ExerciseFields types={data.type.id} counts={counts} />
             <SubmitButton>Создать</SubmitButton>
           </form>
         </AddDisclosure>
@@ -171,7 +145,10 @@ export default async function EquipmentPage({ params }: { params: Promise<{ id: 
         description="Чтобы узнать в новом зале, что тренажёр тот же самый: без этого история между залами не переносится."
       >
         <Card>
+          {/* key: сохранённый снимок сбрасывает выбранный, иначе форма и дальше
+              предлагала бы «Сохранить фото». */}
           <PhotoUpload
+            key={data.model.updatedAt.toISOString()}
             modelId={data.model.id}
             kind={data.type.kind}
             currentUrl={data.model.hasPhoto ? photoUrl(data.model) : null}
