@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { dayLong, dayTimeShort, time, weekdayShort } from './dates.ts'
+import { dayLong, dayTimeShort, time, weekdayLong } from './dates.ts'
 
 describe('время показывается по часам человека, а не сервера', () => {
   it('зимой плюс час к UTC, летом плюс два', () => {
@@ -11,7 +11,7 @@ describe('время показывается по часам человека, 
   it('после полуночи — уже новый день, хотя у сервера ещё вчера', () => {
     assert.equal(dayLong(new Date('2026-12-22T23:30:00Z')), '23 декабря')
     assert.match(dayTimeShort(new Date('2026-12-22T23:30:00Z')), /^23 дек.*00:30$/)
-    assert.equal(weekdayShort(new Date('2026-12-22T12:00:00Z')), 'вт, 22 дек.')
-    assert.equal(weekdayShort(new Date('2026-12-22T23:30:00Z')), 'ср, 23 дек.')
+    assert.equal(weekdayLong(new Date('2026-12-22T12:00:00Z')), 'вторник, 22 декабря')
+    assert.equal(weekdayLong(new Date('2026-12-22T23:30:00Z')), 'среда, 23 декабря')
   })
 })

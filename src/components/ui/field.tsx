@@ -75,7 +75,7 @@ export function ChoiceButton({
 }: {
   label: string
   placeholder: string
-  value: { title: string; subtitle: string } | null
+  value: { title: string; subtitle?: string } | null
   onClick: () => void
 }) {
   const id = useId()
@@ -96,7 +96,9 @@ export function ChoiceButton({
             {value ? (
               <>
                 <span className="block text-control text-pretty">{value.title}</span>
-                <span className="block text-caption text-muted">{value.subtitle}</span>
+                {value.subtitle && (
+                  <span className="block text-caption text-muted">{value.subtitle}</span>
+                )}
               </>
             ) : (
               <span className="text-control text-muted">{placeholder}</span>

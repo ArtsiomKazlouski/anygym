@@ -3,7 +3,6 @@ import { BuildFooter } from '@/components/build-footer'
 import { SignOut } from '@/components/sign-out'
 import { LatestSession, SessionRow } from '@/components/session-list'
 import { currentUser } from '@/lib/access'
-import { startSession } from '@/lib/session/actions'
 import { defaultGymId } from '@/lib/session/default-gym'
 import {
   listGyms,
@@ -11,10 +10,9 @@ import {
   recentSessions,
   templatesLastDone,
 } from '@/lib/session/queries'
-import { NO_TEMPLATE, recentTemplatesFirst } from '@/lib/session/template-choice'
-import { weekdayShort } from '@/lib/dates'
-import { SubmitButton } from '@/components/submit-button'
-import { Field, Select, formStyles } from '@/components/ui/field'
+import { recentTemplatesFirst } from '@/lib/session/template-choice'
+import { weekdayLong } from '@/lib/dates'
+import { StartSession } from '@/components/start-session'
 import { Page, PageHeader, Section } from '@/components/ui/page'
 import { Card, Empty, List } from '@/components/ui/surface'
 
@@ -40,7 +38,11 @@ export default async function Home() {
 
   const live = latest != null && latest.endedAt == null
   const gymId = defaultGymId(gyms, sessions)
-  const templates = recentTemplatesFirst(allTemplates, lastDone)
+  const templates = recentTemplatesFirst(allTemplates, lastDone).map((t) => ({
+    id: t.id,
+    name: t.name,
+    lastDone: t.lastDone ? weekdayLong(t.lastDone) : 'Ещё ни разу',
+  }))
 
   return (
     <Page nav="/">
@@ -59,46 +61,13 @@ export default async function Home() {
           </Empty>
         ) : (
           <Card>
-            <form action={startSession} className={formStyles}>
-              <Field label="Зал">
-                {/* key: defaultValue читается один раз, а зал после тренировки другой. */}
-                <Select key={gymId} name="gymId" defaultValue={gymId}>
-                  {gyms.map((g) => (
-                    <option key={g.id} value={g.id}>
-                      {g.name}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-
-              <Field label="План">
-                {/* План не подставлен: наверху только что сделанный, и начать его
-                    ещё раз было бы легко по ошибке. key сбрасывает прошлый выбор. */}
-                <Select
-                  key={latest?.id}
-                  name="templateId"
-                  required
-                  defaultValue={templates.length > 0 ? '' : NO_TEMPLATE}
-                >
-                  {templates.length > 0 && (
-                    <option value="" disabled>
-                      Выбери план
-                    </option>
-                  )}
-                  {templates.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {`${t.name} (${t.lastDone ? weekdayShort(t.lastDone) : 'ни разу'})`}
-                    </option>
-                  ))}
-                  <option value={NO_TEMPLATE}>Без плана</option>
-                </Select>
-              </Field>
-
-              {/* Пока идёт тренировка, главное на экране — вернуться в неё. */}
-              <SubmitButton variant={live ? 'secondary' : 'primary'}>
-                {live ? 'Начать новую' : 'Начать тренировку'}
-              </SubmitButton>
-            </form>
+            <StartSession
+              key={latest?.id}
+              gyms={gyms}
+              gymId={gymId}
+              templates={templates}
+              live={live}
+            />
           </Card>
         )}
       </Section>
